@@ -71,9 +71,39 @@
       ]
     },
     {
+      "opcode": "currentCell",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "COLUMN",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "currentRow",
+      "blockType": "REPORTER",
+      "arguments": []
+    },
+    {
       "opcode": "errorRow",
       "blockType": "REPORTER",
       "arguments": []
+    },
+    {
+      "opcode": "filterRows",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FN",
+          "type": "STRING"
+        },
+        {
+          "id": "LIST",
+          "type": "STRING",
+          "menu": "lists"
+        }
+      ]
     },
     {
       "opcode": "findFirst",
@@ -92,6 +122,50 @@
           "id": "MODE",
           "type": "STRING",
           "menu": "modes"
+        },
+        {
+          "id": "VALUE",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "findRow",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FN",
+          "type": "STRING"
+        },
+        {
+          "id": "LIST",
+          "type": "STRING",
+          "menu": "lists"
+        }
+      ]
+    },
+    {
+      "opcode": "forEachRow",
+      "blockType": "LOOP",
+      "arguments": [
+        {
+          "id": "COLUMN",
+          "type": "STRING"
+        },
+        {
+          "id": "LIST",
+          "type": "STRING",
+          "menu": "lists"
+        },
+        {
+          "id": "MODE",
+          "type": "STRING",
+          "menu": "modes"
+        },
+        {
+          "id": "OP",
+          "type": "STRING",
+          "menu": "ops"
         },
         {
           "id": "VALUE",
@@ -140,6 +214,40 @@
       "arguments": []
     },
     {
+      "opcode": "mapRows",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FN",
+          "type": "STRING"
+        },
+        {
+          "id": "LIST",
+          "type": "STRING",
+          "menu": "lists"
+        }
+      ]
+    },
+    {
+      "opcode": "reduceRows",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FN",
+          "type": "STRING"
+        },
+        {
+          "id": "INITIAL",
+          "type": "STRING"
+        },
+        {
+          "id": "LIST",
+          "type": "STRING",
+          "menu": "lists"
+        }
+      ]
+    },
+    {
       "opcode": "setCell",
       "blockType": "COMMAND",
       "arguments": [
@@ -164,6 +272,21 @@
         {
           "id": "VALUE",
           "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "sortRows",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FN",
+          "type": "STRING"
+        },
+        {
+          "id": "LIST",
+          "type": "STRING",
+          "menu": "lists"
         }
       ]
     },
@@ -205,6 +328,10 @@
     },
     {
       "id": "modes",
+      "acceptReporters": false
+    },
+    {
+      "id": "ops",
       "acceptReporters": false
     }
   ]

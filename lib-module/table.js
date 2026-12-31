@@ -92,7 +92,7 @@ export function createTableHost(model, source) {
                         matched = op === 'gt' ? item > value : item < value;
                     }
                     if (matched) {
-                        matches.push(index + 1);
+                        matches.push({ index: index + 1, value: row });
                         if (first)
                             break;
                     }
@@ -125,10 +125,17 @@ export function createTableHost(model, source) {
                 list._monitorUpToDate = false;
                 return success(undefined);
             }),
-            rowsWhere: (column, op, value) => matching(column, op, value, false),
+            matchingRows(column, op, value) {
+                const matches = matching(column, op, value, false);
+                return matches.ok ? success(matches.value.map(({ index, value }) => ({ index, value: copy(value) }))) : matches;
+            },
+            rowsWhere(column, op, value) {
+                const matches = matching(column, op, value, false);
+                return matches.ok ? success(matches.value.map(m => m.index)) : matches;
+            },
             findFirst(column, value) {
                 const matched = matching(column, 'eq', value, true);
-                return matched.ok ? success(matched.value[0] ?? 0) : matched;
+                return matched.ok ? success(matched.value[0]?.index ?? 0) : matched;
             },
             sum: column => read(state => {
                 if (state.rows.length === 0 && typeof column === 'number' && Number.isSafeInteger(column) && column > 0) {

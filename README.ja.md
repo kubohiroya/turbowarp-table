@@ -51,7 +51,9 @@ export function register(scratch: ScratchApi) {
 
 リストメニューを使う場合は `createExtension(scratch, undefined, lists)` に `BlockLists` を渡します。`choices()` で ID と表示名を提供し、`open(ref, callerTargetId)` で毎回権限を確認します。共有リストはステージ、専用リストは実行個体で解決し、クローンの宣言は原本から読みます。存続中は同じリスト実体を返し、削除や作品切替で解決を止めます。同名の別リストへの付け替えは行いません。
 
-`TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。関数ブロック、反復ブロック、実環境の VM 結線と作品の往復検証は今後実施します。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
+`TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。5種類の関数ブロックからこれらを利用できます。「各行について」は開始時の行番号と値を固定し、入れ子ごとに「現在の行番号」「現在の行の列」を取得できます。
+
+VM 結線には `const lists = createScratchLists(model, runtime, namedValuesExtension)` を用意し、`createExtension(scratch, undefined, lists)` を登録します。原本の `getListDeclaration` と `getListStorage` を参照し、Named Functions の `function-calls/v1` にある `callResult` を実行個体で呼びます。旧版で未対応なら関数呼び出しは `UNAVAILABLE` です。全停止・再読み込みで参照を失効し、破棄時に `lists.dispose()` を呼びます。実際の配布作品との結合検証は今後実施します。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
 
 ## 関連 Issue
 

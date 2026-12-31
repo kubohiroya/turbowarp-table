@@ -14,6 +14,10 @@ export type Result<T> = {
     code: string;
     row?: number;
 };
+export type Match = {
+    index: number;
+    value: Json;
+};
 export interface Table<FunctionRef = unknown> {
     filterRows(predicate: FunctionRef): Promise<Result<readonly Json[]>>;
     mapRows(transform: FunctionRef): Promise<Result<readonly Json[]>>;
@@ -26,6 +30,7 @@ export interface Table<FunctionRef = unknown> {
     setCell(row: number, column: Column, value: Json): Result<void>;
     findFirst(column: Column, value: Json): Result<number>;
     sum(column: Column): Result<number>;
+    matchingRows?(column: Column, op: 'eq' | 'gt' | 'lt', value: Json): Result<readonly Match[]>;
     rowsWhere(column: Column, op: 'eq' | 'gt' | 'lt', value: Json): Result<readonly number[]>;
     validate(row: number): Result<readonly {
         path: string;

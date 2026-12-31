@@ -1,4 +1,4 @@
-import type {Column, Json, ListBinding, ListRef, Result, Table, TableModel, TableSource} from './api.js';
+import type {Column, Json, ListBinding, ListRef, Match, Result, Table, TableModel, TableSource} from './api.js';
 import {copy, equal, failure, jsonError, success} from './values.js';
 import {rowOperations} from './rows.js';
 
@@ -74,13 +74,13 @@ export function createTableHost<S, F = unknown>(model: TableModel<S>, source: Ta
     }
 
     function matching(column: Column, op: 'eq' | 'gt' | 'lt', value: Json, first: boolean) {
-      return read<number[]>(state => {
+      return read<Match[]>(state => {
         const key = keyOf(state, column);
         if (!key.ok) return key;
         const problem = jsonError(value);
         if (problem) return failure(problem);
         if (op !== 'eq' && typeof value !== 'number') return failure('NOT_NUMBER');
-        const matches: number[] = [];
+        const matches: Match[] = [];
         for (const [index, row] of state.rows.entries()) {
           const item = model.getAt(row, [key.value]);
           if (item === undefined) continue;
@@ -91,7 +91,7 @@ export function createTableHost<S, F = unknown>(model: TableModel<S>, source: Ta
             matched = op === 'gt' ? item > value : item < value;
           }
           if (matched) {
-            matches.push(index + 1);
+            matches.push({index: index + 1, value: row});
             if (first) break;
           }
         }
@@ -121,10 +121,17 @@ export function createTableHost<S, F = unknown>(model: TableModel<S>, source: Ta
         list._monitorUpToDate = false;
         return success(undefined);
       }),
-      rowsWhere: (column, op, value) => matching(column, op, value, false),
+      matchingRows(column, op, value) {
+        const matches = matching(column, op, value, false);
+        return matches.ok ? success(matches.value.map(({index, value}) => ({index, value: copy(value)}))) : matches;
+      },
+      rowsWhere(column, op, value) {
+        const matches = matching(column, op, value, false);
+        return matches.ok ? success(matches.value.map(m => m.index)) : matches;
+      },
       findFirst(column, value) {
         const matched = matching(column, 'eq', value, true);
-        return matched.ok ? success(matched.value[0] ?? 0) : matched;
+        return matched.ok ? success(matched.value[0]?.index ?? 0) : matched;
       },
       sum: column => read(state => {
         if (state.rows.length === 0 && typeof column === 'number' && Number.isSafeInteger(column) && column > 0) {

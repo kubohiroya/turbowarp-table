@@ -96,3 +96,56 @@ describe('table blocks', () => {
     expect(ext.cell(args, a)).toBe(false);
   });
 });
+
+describe('VM list adapter', () => {
+  it('uses the executing clone, resolves declarations on the original, and cancels stale calls', async () => {
+    const {createScratchLists} = await import('../src/bundle-module.js');
+    const original = {id: 'sprite', isOriginal: true, variables: {
+      x: {name: 'goods', type: 'list', value: [{p: 2}]}
+    }};
+    const clone = {id: 'clone', isOriginal: false, sprite: {clones: [original]}, variables: {
+      x: {name: 'goods', type: 'list', value: [{p: 5}, {p: 8}]}
+    }};
+    const port = {callResult: vi.fn(async (_fn: unknown, args: {p: number}[]) => ({ok: true, value: args[0]!.p}))};
+    const runtime = {targets: [original, clone], getEditingTarget: () => original,
+      [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: port};
+    const values = {getListStorage: vi.fn(() => 'native' as const), getListDeclaration: vi.fn(() => undefined)};
+    const lists = createScratchLists(model, runtime, values);
+    const ext = createExtension(host('ja'), undefined, lists);
+    const args = {LIST: ext.getLists()[0]!.value, FN: {$function: 'price'}};
+    const util = {thread: {}, target: clone};
+    expect(await ext.mapRows(args, util)).toEqual([5, 8]);
+    expect(port.callResult).toHaveBeenCalledWith(args.FN, [{p: 5}], 'clone', expect.any(Object));
+    expect(values.getListStorage).toHaveBeenCalledWith('sprite', 'x');
+    expect(lists.open({ownerId: 'clone', listId: 'x'}, 'sprite').ok).toBe(false);
+    const delayed = ext.mapRows(args, util);
+    lists.reset();
+    expect(await delayed).toBe('');
+    expect(ext.lastError({}, util)).toBe('CANCELLED');
+    lists.dispose();
+    expect(lists.choices()).toEqual([]);
+  });
+
+  it('freezes matching rows for nested loops and keeps independent threads', () => {
+    const list = {value: [{p: 2}, {p: 8}]};
+    const opened = createTableHost(model, {resolve: () => ({list})}).openTable({ownerId: 'a', listId: 'x'});
+    if (!opened.ok) throw Error(opened.code);
+    const ext = createExtension(host('ja'), opened.value);
+    const args = {COLUMN: 'p', OP: 'gt', MODE: 'number', VALUE: 0};
+    const outer = {thread: {}, stackFrame: {}, startBranch: vi.fn()};
+    const inner = {...outer, stackFrame: {}};
+    ext.forEachRow(args, outer);
+    expect(ext.currentRow({}, outer)).toBe(1);
+    expect(ext.currentRow({}, {thread: {}})).toBe('');
+    list.value[1]!.p = 14;
+    ext.forEachRow({...args, VALUE: 10}, inner);
+    expect(ext.currentCell(args, inner)).toBe(14);
+    ext.forEachRow(args, inner);
+    expect(ext.currentCell(args, outer)).toBe(2);
+    ext.forEachRow(args, outer);
+    expect(ext.currentCell(args, outer)).toBe(8);
+    ext.forEachRow(args, outer);
+    expect(ext.currentCell(args, outer)).toBe('');
+    expect(outer.startBranch).toHaveBeenCalledTimes(3);
+  });
+});

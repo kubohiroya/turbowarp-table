@@ -18,3 +18,4 @@ export function createExtension(scratch: ScratchApi, api?: Table, lists?: BlockL
   return new TableExtension(scratch, api, lists);
 }
 export {createTableHost} from './table.js';
+export {createScratchLists, type ListRuntime, type ListDeclarations} from './scratch-lists.js';

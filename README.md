@@ -51,7 +51,9 @@ export function register(scratch: ScratchApi) {
 
 For a list menu use `createExtension(scratch, undefined, lists)` with a `BlockLists` adapter. Its `choices()` supplies stable IDs and display text. Its `open(ref, callerTargetId)` must verify access on each call, resolve shared lists on the stage, and read local data from the executing clone with declarations from the original sprite. Return the same live list object while it exists. Stop resolving it on deletion or project change. Never fall back to a name match.
 
-`TableSource.call` can invoke a Named Functions reference on a snapshot for filter, map, reduce, find, and stable sort. Function blocks, loop blocks, production VM wiring and project round trips are pending. To roll back, disconnect the provider and restore the previous pinned package without rewriting lists or declarations.
+`TableSource.call` can invoke a Named Functions reference on a snapshot for filter, map, reduce, find, and stable sort. The five function blocks use these operations. The loop `forEachRow` snapshots one-based row numbers and values before the first branch, including nested loops. Inside the loop, use `currentRow` and `currentCell`.
+
+To wire a VM use `const lists = createScratchLists(model, runtime, namedValuesExtension)` and register `createExtension(scratch, undefined, lists)`. The adapter reads `getListDeclaration` and `getListStorage` on the original. It calls the Named Functions `function-calls/v1` port's `callResult` in the executing target. An older host without this method reports `UNAVAILABLE` for function calls. Stop or reload invalidates existing handles. Call `lists.dispose()` at teardown. Integration with real packaged projects is pending. To roll back, disconnect the provider and restore the previous pinned package without rewriting lists or declarations.
 
 ## Tracking
 

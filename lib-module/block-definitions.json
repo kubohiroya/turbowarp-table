@@ -211,6 +211,139 @@
             "text": "row of last table error",
             "ja": "直前の表操作のエラーの行番号",
             "arguments": {}
+        },
+        {
+            "opcode": "filterRows",
+            "blockType": "REPORTER",
+            "text": "filter [LIST] by [FN]",
+            "ja": "[LIST] の行を [FN] で絞り込む",
+            "arguments": {
+                "LIST": {
+                    "type": "STRING",
+                    "menu": "lists"
+                },
+                "FN": {
+                    "type": "STRING",
+                    "defaultValue": "fn"
+                }
+            }
+        },
+        {
+            "opcode": "findRow",
+            "blockType": "REPORTER",
+            "text": "first row of [LIST] matching [FN]",
+            "ja": "[LIST] で [FN] を満たす最初の行番号",
+            "arguments": {
+                "LIST": {
+                    "type": "STRING",
+                    "menu": "lists"
+                },
+                "FN": {
+                    "type": "STRING",
+                    "defaultValue": "fn"
+                }
+            }
+        },
+        {
+            "opcode": "mapRows",
+            "blockType": "REPORTER",
+            "text": "map [LIST] with [FN]",
+            "ja": "[LIST] の各行を [FN] で変換する",
+            "arguments": {
+                "LIST": {
+                    "type": "STRING",
+                    "menu": "lists"
+                },
+                "FN": {
+                    "type": "STRING",
+                    "defaultValue": "fn"
+                }
+            }
+        },
+        {
+            "opcode": "reduceRows",
+            "blockType": "REPORTER",
+            "text": "reduce [LIST] from [INITIAL] with [FN]",
+            "ja": "[LIST] を初期値 [INITIAL] から [FN] で集計する",
+            "arguments": {
+                "LIST": {
+                    "type": "STRING",
+                    "menu": "lists"
+                },
+                "INITIAL": {
+                    "type": "STRING",
+                    "defaultValue": 0
+                },
+                "FN": {
+                    "type": "STRING",
+                    "defaultValue": "fn"
+                }
+            }
+        },
+        {
+            "opcode": "sortRows",
+            "blockType": "REPORTER",
+            "text": "sort [LIST] with [FN]",
+            "ja": "[LIST] を [FN] で並べ替える",
+            "arguments": {
+                "LIST": {
+                    "type": "STRING",
+                    "menu": "lists"
+                },
+                "FN": {
+                    "type": "STRING",
+                    "defaultValue": "fn"
+                }
+            }
+        },
+        {
+            "opcode": "forEachRow",
+            "blockType": "LOOP",
+            "text": "for each row of [LIST] where [COLUMN] [OP] [VALUE] as [MODE]",
+            "ja": "[LIST] の [COLUMN] が [VALUE]（[MODE]）[OP] 各行について",
+            "arguments": {
+                "LIST": {
+                    "type": "STRING",
+                    "menu": "lists"
+                },
+                "COLUMN": {
+                    "type": "STRING",
+                    "defaultValue": "price"
+                },
+                "OP": {
+                    "type": "STRING",
+                    "menu": "ops",
+                    "defaultValue": "eq"
+                },
+                "VALUE": {
+                    "type": "STRING",
+                    "defaultValue": "120"
+                },
+                "MODE": {
+                    "type": "STRING",
+                    "menu": "modes",
+                    "defaultValue": "number"
+                }
+            }
+        },
+        {
+            "opcode": "currentRow",
+            "blockType": "REPORTER",
+            "text": "current row number",
+            "ja": "現在の行番号",
+            "arguments": {}
+        },
+        {
+            "opcode": "currentCell",
+            "blockType": "REPORTER",
+            "text": "current row column [COLUMN]",
+            "ja": "現在の行の [COLUMN]",
+            "arguments": {
+                "COLUMN": {
+                    "type": "STRING",
+                    "defaultValue": "price"
+                }
+            }
         }
     ],
     "menus": {
@@ -226,6 +359,14 @@
                 "number",
                 "boolean",
                 "json"
+            ]
+        },
+        "ops": {
+            "acceptReporters": false,
+            "items": [
+                "eq",
+                "gt",
+                "lt"
             ]
         }
     }

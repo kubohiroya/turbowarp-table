@@ -7,10 +7,15 @@ type Util = {
         id: string;
     };
 };
+type LoopUtil = Util & {
+    stackFrame: object;
+    startBranch(branch: number, loop: boolean): void;
+};
 export declare class TableExtension implements TurboWarpExtension {
     private readonly scratch;
     readonly api?: Table | undefined;
     private readonly lists?;
+    private readonly loops;
     private readonly errors;
     constructor(scratch: ScratchApi, api?: Table | undefined, lists?: BlockLists | undefined);
     private get japanese();
@@ -24,6 +29,13 @@ export declare class TableExtension implements TurboWarpExtension {
                 acceptReporters: boolean;
                 items: string;
             };
+            ops: {
+                acceptReporters: boolean;
+                items: {
+                    value: string;
+                    text: string;
+                }[];
+            };
             modes: {
                 items: {
                     value: string;
@@ -33,8 +45,6 @@ export declare class TableExtension implements TurboWarpExtension {
             };
         };
         blocks: {
-            opcode: string;
-            blockType: string;
             text: string;
             arguments: {
                 [k: string]: {
@@ -46,15 +56,11 @@ export declare class TableExtension implements TurboWarpExtension {
                 } | {
                     type: string;
                     defaultValue: string;
-                } | {
-                    type: string;
-                    defaultValue: string;
-                } | {
-                    type: string;
-                    menu: string;
-                    defaultValue: string;
                 };
             };
+            branchCount?: number;
+            opcode: string;
+            blockType: string;
         }[];
     };
     getLists(): {
@@ -76,5 +82,25 @@ export declare class TableExtension implements TurboWarpExtension {
     findFirst(a: Args, u: Util): number | false | "";
     validRow(a: Args, u: Util): boolean | "";
     invalidCount(a: Args, u: Util): number | false | "";
+    private apply;
+    filterRows(a: Args, u: Util): Promise<string | number | boolean | {
+        [key: string]: Json;
+    } | readonly Json[] | null>;
+    findRow(a: Args, u: Util): Promise<string | number | boolean | {
+        [key: string]: Json;
+    } | readonly Json[] | null>;
+    mapRows(a: Args, u: Util): Promise<string | number | boolean | {
+        [key: string]: Json;
+    } | readonly Json[] | null>;
+    reduceRows(a: Args, u: Util): Promise<string | number | boolean | {
+        [key: string]: Json;
+    } | readonly Json[] | null>;
+    sortRows(a: Args, u: Util): Promise<string | number | boolean | {
+        [key: string]: Json;
+    } | readonly Json[] | null>;
+    forEachRow(args: Args, util: LoopUtil): void;
+    private current;
+    currentRow(_: Args, u: Util): number | "";
+    currentCell(a: Args, u: Util): Json;
 }
 export {};

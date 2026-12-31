@@ -11,3 +11,4 @@ export function createExtension(scratch, api, lists) {
     return new TableExtension(scratch, api, lists);
 }
 export { createTableHost } from './table.js';
+export { createScratchLists } from './scratch-lists.js';

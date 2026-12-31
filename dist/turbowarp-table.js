@@ -228,6 +228,137 @@ var block_definitions_default = {
 			"text": "row of last table error",
 			"ja": "直前の表操作のエラーの行番号",
 			"arguments": {}
+		},
+		{
+			"opcode": "filterRows",
+			"blockType": "REPORTER",
+			"text": "filter [LIST] by [FN]",
+			"ja": "[LIST] の行を [FN] で絞り込む",
+			"arguments": {
+				"LIST": {
+					"type": "STRING",
+					"menu": "lists"
+				},
+				"FN": {
+					"type": "STRING",
+					"defaultValue": "fn"
+				}
+			}
+		},
+		{
+			"opcode": "findRow",
+			"blockType": "REPORTER",
+			"text": "first row of [LIST] matching [FN]",
+			"ja": "[LIST] で [FN] を満たす最初の行番号",
+			"arguments": {
+				"LIST": {
+					"type": "STRING",
+					"menu": "lists"
+				},
+				"FN": {
+					"type": "STRING",
+					"defaultValue": "fn"
+				}
+			}
+		},
+		{
+			"opcode": "mapRows",
+			"blockType": "REPORTER",
+			"text": "map [LIST] with [FN]",
+			"ja": "[LIST] の各行を [FN] で変換する",
+			"arguments": {
+				"LIST": {
+					"type": "STRING",
+					"menu": "lists"
+				},
+				"FN": {
+					"type": "STRING",
+					"defaultValue": "fn"
+				}
+			}
+		},
+		{
+			"opcode": "reduceRows",
+			"blockType": "REPORTER",
+			"text": "reduce [LIST] from [INITIAL] with [FN]",
+			"ja": "[LIST] を初期値 [INITIAL] から [FN] で集計する",
+			"arguments": {
+				"LIST": {
+					"type": "STRING",
+					"menu": "lists"
+				},
+				"INITIAL": {
+					"type": "STRING",
+					"defaultValue": 0
+				},
+				"FN": {
+					"type": "STRING",
+					"defaultValue": "fn"
+				}
+			}
+		},
+		{
+			"opcode": "sortRows",
+			"blockType": "REPORTER",
+			"text": "sort [LIST] with [FN]",
+			"ja": "[LIST] を [FN] で並べ替える",
+			"arguments": {
+				"LIST": {
+					"type": "STRING",
+					"menu": "lists"
+				},
+				"FN": {
+					"type": "STRING",
+					"defaultValue": "fn"
+				}
+			}
+		},
+		{
+			"opcode": "forEachRow",
+			"blockType": "LOOP",
+			"text": "for each row of [LIST] where [COLUMN] [OP] [VALUE] as [MODE]",
+			"ja": "[LIST] の [COLUMN] が [VALUE]（[MODE]）[OP] 各行について",
+			"arguments": {
+				"LIST": {
+					"type": "STRING",
+					"menu": "lists"
+				},
+				"COLUMN": {
+					"type": "STRING",
+					"defaultValue": "price"
+				},
+				"OP": {
+					"type": "STRING",
+					"menu": "ops",
+					"defaultValue": "eq"
+				},
+				"VALUE": {
+					"type": "STRING",
+					"defaultValue": "120"
+				},
+				"MODE": {
+					"type": "STRING",
+					"menu": "modes",
+					"defaultValue": "number"
+				}
+			}
+		},
+		{
+			"opcode": "currentRow",
+			"blockType": "REPORTER",
+			"text": "current row number",
+			"ja": "現在の行番号",
+			"arguments": {}
+		},
+		{
+			"opcode": "currentCell",
+			"blockType": "REPORTER",
+			"text": "current row column [COLUMN]",
+			"ja": "現在の行の [COLUMN]",
+			"arguments": { "COLUMN": {
+				"type": "STRING",
+				"defaultValue": "price"
+			} }
 		}
 	],
 	menus: {
@@ -243,6 +374,14 @@ var block_definitions_default = {
 				"number",
 				"boolean",
 				"json"
+			]
+		},
+		"ops": {
+			"acceptReporters": false,
+			"items": [
+				"eq",
+				"gt",
+				"lt"
 			]
 		}
 	}
@@ -277,7 +416,17 @@ function jsonError(value, ancestors = /* @__PURE__ */ new Set()) {
 	}
 	ancestors.delete(value);
 }
+/** Independent copy, including held values with a custom Symbol.toPrimitive. */
+function copy(value) {
+	if (value === null || typeof value !== "object") return value;
+	return Array.isArray(value) ? value.map(copy) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copy(item)]));
+}
 // src/extension.ts
+var operators = {
+	eq: ["equals", "に等しい"],
+	gt: ["is greater than", "より大きい"],
+	lt: ["is less than", "より小さい"]
+};
 var modeNames = {
 	value: "値のまま",
 	string: "文字列",
@@ -305,6 +454,7 @@ var TableExtension = class {
 		this.scratch = scratch;
 		this.api = api;
 		this.lists = lists;
+		this.loops = /* @__PURE__ */ new WeakMap();
 		this.errors = /* @__PURE__ */ new WeakMap();
 	}
 	get japanese() {
@@ -318,6 +468,13 @@ var TableExtension = class {
 			blockIconURI: extensionConfig.blockIconURI,
 			menus: {
 				lists: block_definitions_default.menus.lists,
+				ops: {
+					acceptReporters: false,
+					items: block_definitions_default.menus.ops.items.map((value) => ({
+						value,
+						text: operators[value][this.japanese ? 1 : 0]
+					}))
+				},
 				modes: {
 					...block_definitions_default.menus.modes,
 					items: block_definitions_default.menus.modes.items.map((value) => ({
@@ -328,7 +485,8 @@ var TableExtension = class {
 			},
 			blocks: block_definitions_default.blocks.map((block) => ({
 				opcode: block.opcode,
-				blockType: this.scratch.BlockType[block.blockType],
+				blockType: this.scratch.BlockType[block.blockType] ?? "loop",
+				...block.blockType === "LOOP" ? { branchCount: 1 } : {},
 				text: this.japanese ? block.ja : this.scratch.translate(block.text),
 				arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, arg]) => [name, {
 					...arg,
@@ -441,6 +599,81 @@ var TableExtension = class {
 			const x = t.invalidRows();
 			return x.ok ? success(x.value.length) : x;
 		});
+	}
+	async apply(args, util, operation) {
+		const { thread } = util;
+		const opened = this.open(args.LIST, util);
+		const result = opened.ok ? await operation(opened.value) : opened;
+		if (!result.ok) {
+			this.errors.set(thread, result);
+			return "";
+		}
+		this.errors.delete(thread);
+		return result.value;
+	}
+	filterRows(a, u) {
+		return this.apply(a, u, (t) => t.filterRows(a.FN));
+	}
+	findRow(a, u) {
+		return this.apply(a, u, (t) => t.findRow(a.FN));
+	}
+	mapRows(a, u) {
+		return this.apply(a, u, (t) => t.mapRows(a.FN));
+	}
+	reduceRows(a, u) {
+		return this.apply(a, u, (t) => t.reduceRows(a.FN, a.INITIAL));
+	}
+	sortRows(a, u) {
+		return this.apply(a, u, (t) => t.sortRows(a.FN));
+	}
+	forEachRow(args, util) {
+		const stack = this.loops.get(util.thread) ?? [];
+		let loop = stack.at(-1);
+		if (!loop || loop.frame !== util.stackFrame) {
+			const rows = this.run(args, util, (table, key) => {
+				const inputValue = input(args);
+				if (!inputValue.ok) return inputValue;
+				if (args.OP !== "eq" && args.OP !== "gt" && args.OP !== "lt") return failure("INVALID_OPERATOR");
+				return table.matchingRows?.(key, args.OP, inputValue.value) ?? failure("UNAVAILABLE");
+			});
+			if (!rows || !rows.length) return;
+			loop = {
+				frame: util.stackFrame,
+				rows,
+				next: 0
+			};
+			stack.push(loop);
+			this.loops.set(util.thread, stack);
+		}
+		if (loop.next < loop.rows.length) {
+			loop.next++;
+			util.startBranch(1, true);
+		} else {
+			stack.pop();
+			if (!stack.length) this.loops.delete(util.thread);
+		}
+	}
+	current(thread) {
+		const loop = this.loops.get(thread)?.at(-1);
+		const match = loop?.rows[loop.next - 1];
+		if (match) this.errors.delete(thread);
+		else this.errors.set(thread, failure("NO_CURRENT_ROW"));
+		return match;
+	}
+	currentRow(_, u) {
+		return this.current(u.thread)?.index ?? "";
+	}
+	currentCell(a, u) {
+		const match = this.current(u.thread);
+		if (!match) return "";
+		const row = match.value;
+		const key = a.COLUMN;
+		if (Array.isArray(row)) {
+			const index = Number(key);
+			if (Number.isSafeInteger(index) && index > 0 && index <= row.length) return copy(row[index - 1]);
+		} else if (row && typeof row === "object" && typeof key === "string" && Object.hasOwn(row, key)) return copy(row[key]);
+		this.errors.set(u.thread, failure("MISSING", match.index));
+		return "";
 	}
 };
 Object.freeze({
