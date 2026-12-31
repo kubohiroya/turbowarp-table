@@ -8,7 +8,9 @@ Scratch のリストを表として扱い、行や列の検索、更新、集計
 
 ## 現在の動作
 
-ホストから Scratch のリストと [Variable Table の純粋モデル](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts) を受け取り、React を読み込まずに表を操作します。ホスト未接続の単体版で操作すると `UNAVAILABLE` を返します。開発用 ID `kubohiroyatable` と opcode は暫定です。
+ホストから Scratch のリストと [Variable Table の純粋モデル](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts) を受け取り、React を読み込まずに表を操作します。開発用 ID `kubohiroyatable` と opcode は暫定です。
+
+単体版を非サンドボックスで実行すると、同梱したモデルを使って実行中の VM のリストを読み書きします。たとえばスプライト専用リストに `{"price":10}` と `{"price":20}` があれば、price 列の合計は 30 です。Named Values の宣言はリストを開くたびに原本から取得します。サンドボックス内や VM のない環境では `UNAVAILABLE` を返します。
 
 下の例では「表 の price 列の合計」で 220 を取得し、「表 の 2 行目の price を 150 にする（数値）」を実行すると合計が 250 になります。列の一覧、セルの有無、値・型・JSON の取得、最初に一致した行の検索、型検査、直前のエラーと行番号の照会もできます。
 
@@ -57,7 +59,7 @@ export function register(scratch: ScratchApi) {
 
 `TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。5種類の関数ブロックからこれらを利用できます。「各行について」は開始時の行番号と値を固定し、入れ子ごとに「現在の行番号」「現在の行の列」を取得できます。
 
-VM 結線には `const lists = createScratchLists(model, runtime, namedValuesExtension)` を用意し、`createExtension(scratch, undefined, lists)` を登録します。原本の `getListDeclaration` と `getListStorage` を参照し、Named Functions 0.29.1 の `function-calls/v1` にある `resolve` と `call` を実行個体で利用します。`callResult` がある場合は中断シグナルを直接渡します。接続口がなければ `UNAVAILABLE`、未定義の関数は `NOT_FOUND`、呼び出しが拒否されれば `CALL_FAILED` を返します。リセット時は遅れて届く結果を破棄し、VM が対応していれば当該呼び出しのスレッドを終了します。全停止・再読み込みで参照を失効し、破棄時に `lists.dispose()` を呼びます。実際の配布作品との結合検証は今後実施します。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
+VM 結線には `const lists = createScratchLists(model, runtime, namedValuesExtension)` を用意し、`createExtension(scratch, undefined, lists)` を登録します。原本の `getListDeclaration` と `getListStorage` を参照し、Named Functions 0.29.1 の `function-calls/v1` にある `resolve` と `call` を実行個体で利用します。`callResult` がある場合は中断シグナルを直接渡します。接続口がなければ `UNAVAILABLE`、未定義の関数は `NOT_FOUND`、呼び出しが拒否されれば `CALL_FAILED` を返します。リセット時は遅れて届く結果を破棄し、VM が対応していれば当該呼び出しのスレッドを終了します。全停止・再読み込みで参照を失効し、破棄時に `lists.dispose()` を呼びます。ローカルの Plus Editor で SB3 の再読込後とオフライン HTML で合計を確認しました。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
 
 ## 関連 Issue
 
