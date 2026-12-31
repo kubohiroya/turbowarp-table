@@ -66,7 +66,8 @@
     "check:dist": "pnpm run build && node scripts/check-dist.ts",
     "check:module": "node scripts/check-bundle-module.ts",
     "check:distribution": "node scripts/check-distribution.ts",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run check:dist && pnpm run check:module && pnpm run check:distribution"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run check:dist && pnpm run check:module && pnpm run check:distribution",
+    "release:archive": "node scripts/prepare-release.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -86,7 +87,16 @@
     "resourceDeclaration": {
       "schemaVersion": 1,
       "resources": []
-    }
+    },
+    "catalog": [
+      {
+        "artifact": "dist/turbowarp-table.js",
+        "dependencies": []
+      }
+    ]
   },
-  "private": true
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

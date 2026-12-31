@@ -10,7 +10,7 @@ Scratch のリストを表として扱い、行や列の検索、更新、集計
 
 ホストから Scratch のリストと [Variable Table の純粋モデル](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts) を受け取り、React を読み込まずに表を操作します。開発用 ID `kubohiroyatable` と opcode は暫定です。
 
-単体版を非サンドボックスで実行すると、同梱したモデルを使って実行中の VM のリストを読み書きします。たとえばスプライト専用リストに `{"price":10}` と `{"price":20}` があれば、price 列の合計は 30 です。Named Values の宣言はリストを開くたびに原本から取得します。サンドボックス内や VM のない環境では `UNAVAILABLE` を返します。
+単体版を非サンドボックスで実行すると、同梱したモデルを使って実行中の VM のリストを読み書きします。たとえばスプライト専用リストに `{"price":10}` と `{"price":20}` があれば、price 列の合計は 30 です。Named Values の宣言はリストを開くたびに原本から取得します。非サンドボックス実行の許可がなければ単体版は登録されません。許可後も VM がなければ操作は `UNAVAILABLE` になります。Named Values と Named Functions はそれぞれ宣言と行関数を使う場合に追加します。
 
 下の例では「表 の price 列の合計」で 220 を取得し、「表 の 2 行目の price を 150 にする（数値）」を実行すると合計が 250 になります。列の一覧、セルの有無、値・型・JSON の取得、最初に一致した行の検索、型検査、直前のエラーと行番号の照会もできます。
 
@@ -27,6 +27,8 @@ pnpm install --frozen-lockfile
 pnpm build
 pnpm check
 ```
+
+公開前に `pnpm run release:archive` と `npm pack --ignore-scripts` で ZIP と npm アーカイブをローカルに作成できます。`pnpm check` は単体版の権限、ESM の明示的な登録、各配布物の一致を確認します。リリース用のワークフローは `v` とパッケージの版を組み合わせたタグ用です。
 
 ## ホストへの接続例
 
@@ -53,7 +55,7 @@ export function register(scratch: ScratchApi) {
 
 リストメニューを使う場合は `createExtension(scratch, undefined, lists)` に `BlockLists` を渡します。`choices()` で ID と表示名を提供し、`open(ref, callerTargetId)` で毎回権限を確認します。共有リストはステージ、専用リストは実行個体で解決し、クローンの宣言は原本から読みます。存続中は同じリスト実体を返し、削除や作品切替で解決を止めます。同名の別リストへの付け替えは行いません。
 
-`createScratchLists` のメニューには `{"listId":"goods","scope":"sprite"}` のようにリスト ID と範囲だけを保存します。`stage` は共有リスト、`sprite` は実行個体の専用リストです。再読込後に所有元の ID が変わっても、範囲内で一意なリストを解決します。同じ範囲の ID が重複・欠落していたら `NO_LIST` になります。旧 `ownerId` 形式はその ID の実体がある間だけ使えます。
+`createScratchLists` のメニューには `{"listId":"goods","scope":"sprite"}` のようにリスト ID と範囲だけを保存します。`stage` は共有リスト、`sprite` は実行個体の専用リストです。再読込後に所有元の ID が変わっても、範囲内で一意なリストを解決します。同じ範囲の ID が重複・欠落していたら `NO_LIST` になります。旧 `ownerId` 形式はその ID の実体がある間だけ使えます。原本のリストが削除・置換されると、クローンにリストが残っていても以前の参照は失効し、待機中の行関数の結果を破棄します。
 
 関数値と捕捉した値は行処理の開始時に複製します。ID 付きの関数値は改名後もその ID で解決し、旧形式は名前と所有スプライトで解決します。
 

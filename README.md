@@ -10,7 +10,7 @@ Query, update and summarize rows and columns in Scratch lists.
 
 The host supplies a live Scratch list and [Variable Table's pure model](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts). The extension implements table operations without loading React. The development ID `kubohiroyatable` and block opcodes are provisional.
 
-When authorized to run unsandboxed, the standalone bundle uses the included model with live lists in the current VM. For example, a sprite list containing `{"price":10}` and `{"price":20}` sums to 30 in the price column. Table looks up Named Values declarations on the original sprite each time it opens a list. In a sandbox or without a VM, operations report `UNAVAILABLE`.
+When authorized to run unsandboxed, the standalone bundle uses the included model with live lists in the current VM. For example, a sprite list containing `{"price":10}` and `{"price":20}` sums to 30 in the price column. Table looks up Named Values declarations on the original sprite each time it opens a list. The standalone bundle refuses registration without unsandboxed permission. Operations report `UNAVAILABLE` without a VM. Add Named Values for list declarations and Named Functions for row functions as needed.
 
 Use **sum of price in table**, then **set table row 2 column price to 150 as number**. In the example below, the sum changes from 220 to 250. Other blocks list columns, test existence, read a value, type or JSON, find the first exact match, check schemas, and report the last error code and row for this thread.
 
@@ -27,6 +27,8 @@ pnpm install --frozen-lockfile
 pnpm build
 pnpm check
 ```
+
+To prepare local ZIP and npm archives, run `pnpm run release:archive` and `npm pack --ignore-scripts`. The `pnpm check` command verifies standalone permissions, explicit ESM registration and distribution parity. The release workflow expects a tag matching `v` followed by the package version.
 
 ## Host integration
 
@@ -53,7 +55,7 @@ export function register(scratch: ScratchApi) {
 
 For a list menu use `createExtension(scratch, undefined, lists)` with a `BlockLists` adapter. Its `choices()` supplies stable IDs and display text. Its `open(ref, callerTargetId)` must verify access on each call, resolve shared lists on the stage, and read local data from the executing clone with declarations from the original sprite. Return the same live list object while it exists. Stop resolving it on deletion or project change. Never fall back to a name match.
 
-`createScratchLists` stores a list ID and scope in the menu, for example `{"listId":"goods","scope":"sprite"}`. Use `stage` for shared lists and `sprite` for lists local to the executing instance. Target IDs can change on reload. A missing or ambiguous list ID in that scope reports `NO_LIST`. Older `ownerId` references require a live matching ID.
+`createScratchLists` stores a list ID and scope in the menu, for example `{"listId":"goods","scope":"sprite"}`. Use `stage` for shared lists and `sprite` for lists local to the executing instance. Target IDs can change on reload. A missing or ambiguous list ID in that scope reports `NO_LIST`. Older `ownerId` references require a live matching ID. Deleting or replacing the list on the original invalidates existing handles and discards pending row function results even when a clone still has its copy.
 
 Row operations snapshot JSON function references and their captures at the start. Named Functions resolves references with IDs after a rename and legacy references by name and sprite.
 

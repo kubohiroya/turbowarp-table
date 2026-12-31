@@ -52,18 +52,22 @@ export function createScratchLists(model, runtime, values) {
             if (!owner || (!owner.isStage && original(caller) !== owner))
                 return failure('NO_LIST');
             const instance = owner.isStage ? owner : caller;
-            const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner);
+            // A clone can outlive a list declaration or keep a copy of the old list.
+            const { listId } = ref;
+            const declared = owner.variables[listId];
+            const initial = instance.variables[listId];
+            const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) &&
+                (owner.isStage || original(caller) === owner) &&
+                Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === 'list' &&
+                Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === 'list';
             return createTableHost(model, {
-                resolve({ listId }) {
-                    if (!live() || !Object.hasOwn(instance.variables, listId))
-                        return;
-                    const list = instance.variables[listId];
-                    if (list?.type !== 'list' || !Array.isArray(list.value))
+                resolve() {
+                    if (!live() || !initial || !Array.isArray(initial.value))
                         return;
                     const storage = values?.getListStorage(owner.id, listId);
                     const declaration = values?.getListDeclaration(owner.id, listId);
                     return {
-                        list: list,
+                        list: initial,
                         ...(storage ? { storage } : {}),
                         ...(declaration ? { schema: declaration.schema ?? null } : {})
                     };
