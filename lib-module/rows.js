@@ -15,13 +15,23 @@ export function rowOperations(snapshot, call) {
             return failure('CALL_FAILED', row);
         }
     }
+    // Snapshot JSON function references before the first suspension. Other host tokens stay opaque.
+    function capture(fn) {
+        if (!fn || typeof fn !== 'object' || !('$function' in fn))
+            return success(fn);
+        const problem = jsonError(fn);
+        return problem ? failure(problem) : success(copy(fn));
+    }
     async function select(fn, mode) {
         const values = snapshot();
         if (!values.ok)
             return values;
+        const predicate = capture(fn);
+        if (!predicate.ok)
+            return predicate;
         const rows = [];
         for (const [i, row] of values.value.entries()) {
-            const item = await invoke(fn, [row], i + 1);
+            const item = await invoke(predicate.value, [row], i + 1);
             if (!item.ok)
                 return item;
             if (mode === 'map')
@@ -56,9 +66,12 @@ export function rowOperations(snapshot, call) {
             const problem = jsonError(initial);
             if (problem)
                 return failure(problem);
+            const reducer = capture(fn);
+            if (!reducer.ok)
+                return reducer;
             let aggregate = copy(initial);
             for (const [i, row] of values.value.entries()) {
-                const result = await invoke(fn, [aggregate, row], i + 1);
+                const result = await invoke(reducer.value, [aggregate, row], i + 1);
                 if (!result.ok)
                     return result;
                 aggregate = result.value;
@@ -69,6 +82,9 @@ export function rowOperations(snapshot, call) {
             const values = snapshot();
             if (!values.ok)
                 return values;
+            const comparator = capture(fn);
+            if (!comparator.ok)
+                return comparator;
             // Stable bottom-up merge. Array.sort cannot await a project comparator.
             let order = values.value.map((_, index) => index);
             for (let size = 1; size < order.length; size *= 2) {
@@ -81,7 +97,7 @@ export function rowOperations(snapshot, call) {
                     while (left < middle && right < end) {
                         const a = order[left];
                         const b = order[right];
-                        const result = await invoke(fn, [values.value[a], values.value[b]], a + 1);
+                        const result = await invoke(comparator.value, [values.value[a], values.value[b]], a + 1);
                         if (!result.ok)
                             return result;
                         if (typeof result.value !== 'number')

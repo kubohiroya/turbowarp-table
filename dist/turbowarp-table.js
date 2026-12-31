@@ -496,9 +496,9 @@ var TableExtension = class {
 		};
 	}
 	getLists() {
-		const options = this.lists?.choices().map(({ text, ref }) => ({
+		const options = this.lists?.choices().map(({ text, ref, saved }) => ({
 			text,
-			value: JSON.stringify(ref)
+			value: JSON.stringify(saved ?? ref)
 		}));
 		return options?.length ? options : [{
 			text: this.japanese ? "表" : "table",
@@ -526,7 +526,15 @@ var TableExtension = class {
 		} catch {
 			return failure("NO_LIST");
 		}
-		if (!ref || typeof ref !== "object" || !("ownerId" in ref) || !("listId" in ref) || typeof ref.ownerId !== "string" || typeof ref.listId !== "string") return failure("NO_LIST");
+		if (!ref || typeof ref !== "object" || !("listId" in ref) || typeof ref.listId !== "string") return failure("NO_LIST");
+		if ("scope" in ref) {
+			if ("ownerId" in ref || ref.scope !== "stage" && ref.scope !== "sprite") return failure("NO_LIST");
+			return this.lists.openSaved?.({
+				listId: ref.listId,
+				scope: ref.scope
+			}, util.target.id) ?? failure("NO_LIST");
+		}
+		if (!("ownerId" in ref) || typeof ref.ownerId !== "string") return failure("NO_LIST");
 		return this.lists.open({
 			ownerId: ref.ownerId,
 			listId: ref.listId
