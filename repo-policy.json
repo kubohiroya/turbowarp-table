@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "productName": "TurboWarp Table",
+  "packageType": "turbowarp-extension",
+  "author": {
+    "name": "Hiroya Kubo",
+    "email": "hiroya@cuc.ac.jp",
+    "url": "https://github.com/kubohiroya"
+  },
+  "repository": "kubohiroya/turbowarp-table",
+  "licensePolicy": "mpl-2.0",
+  "readmeLanguages": [
+    "en",
+    "ja"
+  ],
+  "canonicalReadme": "README.md",
+  "localizedReadmes": {
+    "ja": "README.ja.md"
+  },
+  "blockIcon": "assets/block-icon.svg",
+  "sharedSiteHeader": "https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-plus-site-header@0.4.0/dist/auto.js",
+  "node": {
+    "minimum": "24"
+  },
+  "packageManager": "pnpm",
+  "requiredFiles": [
+    "README.md",
+    "README.ja.md",
+    "LICENSE"
+  ],
+  "exceptions": {
+    "upstreamFork": false,
+    "mixedContentLicenses": false,
+    "legacyPackageName": false,
+    "thirdPartyBundle": false
+  },
+  "migrationChecklist": [
+    "Confirm extension ID and block opcodes before publishing.",
+    "Document and test the runtime in both supported languages.",
+    "Verify project round trips and packaged builds with the family compatibility suite."
+  ]
+}

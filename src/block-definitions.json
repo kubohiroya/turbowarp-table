@@ -1,0 +1,12 @@
+{
+  "extensionName": "Table",
+  "blocks": [
+    {
+      "opcode": "hasProvider",
+      "blockType": "BOOLEAN",
+      "text": "Table API connected?",
+      "description": "Checks whether the host supplied an API provider to this instance.",
+      "arguments": {}
+    }
+  ]
+}

@@ -155,3 +155,11 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Track the reproducible extension bundle, but not local build metadata.
+!dist/
+dist/extension-development.json
+/turbowarp-extension.zip
+.DS_Store
+.serena/
+.claude/
