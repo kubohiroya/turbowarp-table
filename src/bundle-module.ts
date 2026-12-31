@@ -1,6 +1,6 @@
 import {extensionConfig} from './config.js';
 import {TableExtension} from './extension.js';
-import type {Table} from './api.js';
+import type {Table, BlockLists} from './api.js';
 import type {ExtensionModuleMetadata, ScratchApi} from './runtime-api.js';
 
 export type * from './api.js';
@@ -14,6 +14,8 @@ export const bundleModuleMetadata: ExtensionModuleMetadata = Object.freeze({
 });
 
 /** The host owns the provider and registers the extension explicitly. */
-export function createExtension(scratch: ScratchApi, api?: Table): TableExtension {
-  return new TableExtension(scratch, api);
+export function createExtension(scratch: ScratchApi, api?: Table, lists?: BlockLists): TableExtension {
+  return new TableExtension(scratch, api, lists);
 }
+export {createTableHost} from './table.js';
+export {createScratchLists, type ListRuntime, type ListDeclarations} from './scratch-lists.js';
