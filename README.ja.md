@@ -53,7 +53,7 @@ export function register(scratch: ScratchApi) {
 
 `TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。5種類の関数ブロックからこれらを利用できます。「各行について」は開始時の行番号と値を固定し、入れ子ごとに「現在の行番号」「現在の行の列」を取得できます。
 
-VM 結線には `const lists = createScratchLists(model, runtime, namedValuesExtension)` を用意し、`createExtension(scratch, undefined, lists)` を登録します。原本の `getListDeclaration` と `getListStorage` を参照し、Named Functions の `function-calls/v1` にある `callResult` を実行個体で呼びます。旧版で未対応なら関数呼び出しは `UNAVAILABLE` です。全停止・再読み込みで参照を失効し、破棄時に `lists.dispose()` を呼びます。実際の配布作品との結合検証は今後実施します。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
+VM 結線には `const lists = createScratchLists(model, runtime, namedValuesExtension)` を用意し、`createExtension(scratch, undefined, lists)` を登録します。原本の `getListDeclaration` と `getListStorage` を参照し、Named Functions 0.29.1 の `function-calls/v1` にある `resolve` と `call` を実行個体で利用します。`callResult` がある場合は中断シグナルを直接渡します。接続口がなければ `UNAVAILABLE`、未定義の関数は `NOT_FOUND`、呼び出しが拒否されれば `CALL_FAILED` を返します。リセット時は遅れて届く結果を破棄し、VM が対応していれば当該呼び出しのスレッドを終了します。全停止・再読み込みで参照を失効し、破棄時に `lists.dispose()` を呼びます。実際の配布作品との結合検証は今後実施します。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
 
 ## 関連 Issue
 

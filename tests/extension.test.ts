@@ -149,3 +149,45 @@ describe('VM list adapter', () => {
     expect(outer.startBranch).toHaveBeenCalledTimes(3);
   });
 });
+
+it('uses public resolve/call, maps failures and retires only the pending invocation on reset', async () => {
+  const {createScratchLists} = await import('../src/bundle-module.js');
+  const target = {id: 'cat', variables: {x: {type: 'list', name: 'x', value: [{price: 4}]}}};
+  const key = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
+  const thread = {};
+  let finish!: (value: number) => void;
+  const call = vi.fn(async (name: string, args: {price: number}[], _: string, options: {onThread(t: object): void}) => {
+    if (name === 'fail') throw Error('invalid');
+    if (name === 'wait') {
+      options.onThread(thread);
+      return new Promise<number>(resolve => { finish = resolve; });
+    }
+    return args[0]!.price;
+  });
+  const port = {resolve: (name: string) => name === 'missing' ? undefined : {}, call};
+  const runtime = {targets: [target], _stopThread: vi.fn(), [key]: port};
+  const lists = createScratchLists(model, runtime);
+  function open() {
+    const result = lists.open({ownerId: target.id, listId: 'x'}, target.id);
+    if (!result.ok) throw Error(result.code);
+    return result.value;
+  }
+  const rows = open();
+  expect(await rows.mapRows('missing')).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
+  expect(call).not.toHaveBeenCalled();
+  expect(await rows.mapRows('fail')).toEqual({ok: false, code: 'CALL_FAILED', row: 1});
+  expect(await rows.mapRows({$function: 'price'})).toEqual({ok: true, value: [4]});
+  expect(call).toHaveBeenLastCalledWith('{"$function":"price"}', [{price: 4}], 'cat', expect.anything());
+  const pending = rows.mapRows('wait');
+  lists.reset();
+  expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
+  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
+  finish(90);
+  const next = open();
+  expect(await next.mapRows('price')).toEqual({ok: true, value: [4]});
+  const stale = next.mapRows('wait');
+  runtime[key] = {...port};
+  finish(91);
+  expect(await stale).toMatchObject({ok: false, code: 'CANCELLED'});
+  lists.dispose();
+});

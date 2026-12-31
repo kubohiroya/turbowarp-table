@@ -1,6 +1,6 @@
+import { invoke } from './function-call.js';
 import { createTableHost } from './table.js';
 import { failure, jsonError, success } from './values.js';
-const callsKey = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
 const original = (target) => target.isOriginal === false ? target.sprite?.clones[0] : target;
 const boundaries = ['PROJECT_STOP_ALL', 'PROJECT_START', 'PROJECT_LOADED', 'RUNTIME_DISPOSED'];
 /** Resolve saved owner IDs against the caller, never against the currently edited target. */
@@ -59,10 +59,7 @@ export function createScratchLists(model, runtime, values) {
                 async call(fn, args) {
                     if (!live())
                         return failure('CANCELLED');
-                    const port = Reflect.get(runtime, callsKey);
-                    if (!port?.callResult)
-                        return failure('UNAVAILABLE');
-                    const result = await port.callResult(fn, args, callerId, { signal });
+                    const result = await invoke(runtime, fn, args, callerId, signal);
                     if (!live())
                         return failure('CANCELLED');
                     if (!result.ok)

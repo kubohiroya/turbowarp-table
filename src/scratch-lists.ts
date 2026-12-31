@@ -1,4 +1,5 @@
-import type {BlockLists, Json, ListBinding, Result, StorageMode, TableModel} from './api.js';
+import {invoke} from './function-call.js';
+import type {BlockLists, Json, ListBinding, StorageMode, TableModel} from './api.js';
 import {createTableHost} from './table.js';
 import {failure, jsonError, success} from './values.js';
 
@@ -17,6 +18,7 @@ type Target = {
 };
 export type ListRuntime = {
   targets: readonly Target[];
+  _stopThread?(thread: object): void;
   getEditingTarget?(): Target | undefined;
   on?(event: string, listener: () => void): void;
   off?(event: string, listener: () => void): void;
@@ -26,10 +28,6 @@ export interface ListDeclarations {
   getListStorage(targetId: string, listId: string): StorageMode | undefined;
   getListDeclaration(targetId: string, listId: string): {schema?: unknown} | undefined;
 }
-type Calls = {
-  callResult(fn: unknown, args: Json[], caller: string, options: {signal: AbortSignal}): Promise<Result<unknown>>;
-};
-const callsKey = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
 const original = (target: Target) => target.isOriginal === false ? target.sprite?.clones[0] : target;
 const boundaries = ['PROJECT_STOP_ALL', 'PROJECT_START', 'PROJECT_LOADED', 'RUNTIME_DISPOSED'];
 
@@ -82,9 +80,7 @@ BlockLists & {reset(): void; dispose(): void} {
         },
         async call(fn, args) {
           if (!live()) return failure('CANCELLED');
-          const port: Calls | undefined = Reflect.get(runtime, callsKey);
-          if (!port?.callResult) return failure('UNAVAILABLE');
-          const result = await port.callResult(fn, args, callerId, {signal});
+          const result = await invoke(runtime, fn, args, callerId, signal);
           if (!live()) return failure('CANCELLED');
           if (!result.ok) return result;
           return jsonError(result.value) ? failure('INVALID_RETURN') : success(result.value as Json);
