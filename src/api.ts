@@ -20,3 +20,43 @@ export interface Table<FunctionRef = unknown> {
   validate(row: number): Result<readonly {path: string, reason: string}[]>;
   invalidRows(): Result<readonly number[]>;
 }
+
+export type Failure = Extract<Result<never>, {ok: false}>;
+export type StorageMode = 'native' | 'json-text';
+type Decoded = {ok: true, value: Json} | {ok: false, text: string, reason: 'syntax' | 'precision'};
+type Kind = 'objects' | 'matrix' | 'nested' | 'scalars' | 'mixed';
+interface Storage {
+  decode(item: Json): Decoded;
+  encode(value: Json, held?: Json): Json;
+}
+
+/** The pure ./model subpath of Variable Table. Inject it without loading its React views. */
+export interface TableModel<Schema> {
+  native: Storage;
+  jsonText: Storage;
+  guessStorage(items: readonly Json[]): Storage;
+  columnKeys(items: readonly Decoded[], kind: Kind, declared?: Schema): Column[];
+  schemaKind(schema: Schema | undefined): Kind;
+  getAt(value: Json, path: readonly Column[]): Json | undefined;
+  setAt(value: Json, path: readonly Column[], next: Json): Json;
+  misfitAt(item: Json, schema: Schema): string | undefined;
+}
+
+/** Supply the executing instance's list object and its original sprite's declarations. */
+export interface ListBinding<Schema> {
+  list: {value: Json[], _monitorUpToDate?: boolean};
+  storage?: StorageMode;
+  /** null indicates a declaration that could not be resolved. */
+  schema?: Schema | null;
+}
+
+export interface TableSource<Schema, FunctionRef = unknown> {
+  resolve(ref: Readonly<ListRef>): ListBinding<Schema> | undefined;
+  call?(fn: FunctionRef, args: Json[]): Promise<Result<Json>>;
+}
+
+/** Resolve menu identities in the executing target, including its own clone-local list. */
+export interface BlockLists {
+  choices(): readonly {text: string, ref: ListRef}[];
+  open(ref: ListRef, callerTargetId: string): Result<Table>;
+}

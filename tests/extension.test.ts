@@ -1,7 +1,8 @@
 import {describe, expect, it, vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {parseExtensionBuildSettings} from '@kubohiroya/turbowarp-extension-manifest/build-profile';
-import {bundleModuleMetadata, createExtension, type Table, type ScratchApi} from '../src/bundle-module.js';
+import * as model from '@kubohiroya/turbowarp-plus-editor-variable-table/model';
+import {bundleModuleMetadata, createTableHost, createExtension, type Table, type ScratchApi} from '../src/bundle-module.js';
 import {extensionConfig} from '../src/config.js';
 import definitions from '../src/block-definitions.json' with {type: 'json'};
 
@@ -25,7 +26,7 @@ describe('Table', () => {
     const scratch = host('en');
     const instance = createExtension(scratch);
     expect(scratch.extensions.register).not.toHaveBeenCalled();
-    expect(instance.getInfo().blocks).toEqual([{
+    expect(instance.getInfo().blocks.slice(0, 1)).toEqual([{
       opcode: 'hasProvider', blockType: 'Boolean', text: definitions.blocks[0]!.text, arguments: {}
     }]);
     expect(instance.hasProvider()).toBe(false);
@@ -40,5 +41,58 @@ describe('Table', () => {
     expect(connected.api).toBe(provider);
     expect(connected.hasProvider()).toBe(true);
     expect(createExtension(scratch).hasProvider()).toBe(false);
+  });
+});
+
+describe('table blocks', () => {
+  it('preserves same-name identities and lets the host select the executing clone', () => {
+    const stage = {value: [{price: 1}]};
+    const original = {value: [{price: 10}]};
+    const clone = {value: original.value.slice()};
+    const hostApi = createTableHost(model, {
+      resolve: ref => ref.listId !== 'goods' ? undefined :
+        {list: ref.ownerId === 'stage' ? stage : ref.ownerId === 'original' ? original : clone}
+    });
+    const instance = createExtension(host('ja'), undefined, {
+      choices: () => ['stage', 'original'].map(ownerId => ({text: '商品', ref: {ownerId, listId: 'goods'}})),
+      open: (ref, caller) => hostApi.openTable({...ref, ownerId: ref.ownerId === 'stage' ? 'stage' : caller})
+    });
+    const [shared, local] = instance.getLists();
+    const util = {thread: {}, target: {id: 'clone'}};
+    const args = {LIST: local!.value, COLUMN: 'price', ROW: 1};
+    instance.setCell({...args, MODE: 'number', VALUE: '20'}, util);
+    expect(instance.sum(args, util)).toBe(20);
+    expect(instance.cell({...args, LIST: shared!.value}, util)).toBe(1);
+    expect(instance.cell(args, {...util, target: {id: 'original'}})).toBe(10);
+    expect(instance.cell({...args, LIST: '商品'}, util)).toBe('');
+    expect(instance.lastError({}, util)).toBe('NO_LIST');
+  });
+
+  it('keeps typed inputs and thread-local error state across reads', () => {
+    const list = {value: [{'1': 1}]};
+    const opened = createTableHost(model, {resolve: () => ({list})}).openTable({ownerId: 'stage', listId: 'x'});
+    if (!opened.ok) throw Error(opened.code);
+    const ext = createExtension(host('en'), opened.value);
+    const a = {thread: {}}, b = {thread: {}};
+    const args = {ROW: 1, COLUMN: '1', VALUE: '001', MODE: 'string'};
+    ext.setCell(args, a);
+    expect(ext.cellJson(args, a)).toBe('"001"');
+    expect(ext.findFirst(args, a)).toBe(1);
+    expect(ext.cell({...args, COLUMN: 'missing'}, a)).toBe('');
+    expect(ext.lastError({}, a)).toBe('MISSING');
+    expect(ext.errorRow({}, a)).toBe(1);
+    expect(ext.lastError({}, b)).toBe('');
+    expect(ext.lastError({}, a)).toBe('MISSING');
+    expect(ext.cellType({...args, COLUMN: 'missing'}, a)).toBe('missing');
+    expect(ext.lastError({}, a)).toBe('');
+    ext.setCell({...args, MODE: 'json', VALUE: '{oops'}, a);
+    expect(ext.lastError({}, a)).toBe('INVALID_JSON');
+    expect(ext.cell(args, a)).toBe('001');
+    ext.setCell({...args, MODE: 'json', VALUE: 'null'}, a);
+    expect(ext.hasCell(args, a)).toBe(true);
+    expect(ext.cellType(args, a)).toBe('null');
+    expect(ext.cellJson(args, a)).toBe('null');
+    ext.setCell({...args, MODE: 'boolean', VALUE: 'false'}, a);
+    expect(ext.cell(args, a)).toBe(false);
   });
 });

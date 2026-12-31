@@ -4,11 +4,17 @@
 
 [English](README.md) | 日本語
 
-Scratch のリストを表として扱い、行や列の検索、更新、集計を行います。 [#430](https://github.com/kubohiroya/turbowarp-plus-packages/issues/430) の開発用の初期構成です。機能本体は今後実装します。
+Scratch のリストを表として扱い、行や列の検索、更新、集計を行います。
 
 ## 現在の動作
 
-「表 API に接続している」は、ホストからこのインスタンスに API の提供元が渡されたかを調べます。単体の `dist/turbowarp-table.js` を読み込むと、このブロックが1個登録され、照会結果は偽になります。通信やバックグラウンド処理は開始しません。開発用 ID `kubohiroyatable` と opcode `hasProvider` は暫定です。
+ホストから Scratch のリストと [Variable Table の純粋モデル](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts) を受け取り、React を読み込まずに表を操作します。ホスト未接続の単体版で操作すると `UNAVAILABLE` を返します。開発用 ID `kubohiroyatable` と opcode は暫定です。
+
+下の例では「表 の price 列の合計」で 220 を取得し、「表 の 2 行目の price を 150 にする（数値）」を実行すると合計が 250 になります。列の一覧、セルの有無、値・型・JSON の取得、最初に一致した行の検索、型検査、直前のエラーと行番号の照会もできます。
+
+- 行番号と行列の列番号は1始まりです。オブジェクトの列名は文字列で完全一致させます。欠損と JSON の null を区別します。合計では欠損・null を飛ばし、数値文字列はエラーとします。空の合計は0です。
+- 取得値は写しです。更新時は宣言済みなら行全体を検証してから1項目だけを置換し、モニターを更新対象にします。宣言した格納方式は `storage` に `native` または `json-text` を指定します。省略時は各行の格納方式を保ちます。宣言を解決できない場合は `schema: null` で書き込みを防ぎます。
+- API は `ok` で成否を判定できます。失敗時はコードと、特定できた場合は1始まりの行番号を返します。成功で同じスレッドの直前エラーを消去します。エラー照会では消しません。
 
 ## ビルドと検証
 
@@ -22,15 +28,30 @@ pnpm check
 
 ## ホストへの接続例
 
-ビルド後のローカルパッケージまたは `/bundle-module` を参照します。インポート時にブロックは登録されません。[Table の契約案](src/api.ts) に沿った実装をホスト側から渡し、その寿命もホスト側で管理します。
+ローカルでビルド後、Variable Table 0.7.1 のモデルを渡します。[ホストとモデルの型](src/api.ts) を参照してください。インポート時の自動登録は行いません。
 
 ```ts
-import {createExtension, type Table, type ScratchApi} from '@kubohiroya/turbowarp-table';
+import * as model from '@kubohiroya/turbowarp-plus-editor-variable-table/model';
+import {createExtension, createTableHost, type Json, type ScratchApi} from '@kubohiroya/turbowarp-table';
 
-export function register(scratch: ScratchApi, api: Table) {
-  scratch.extensions.register(createExtension(scratch, api));
+export function register(scratch: ScratchApi) {
+  const list: {value: Json[]} = {value: ['{"price":100}', {price: 120}]};
+  const host = createTableHost(model, {
+    resolve: ref => ref.ownerId === 'stage' && ref.listId === 'goods' ? {list} : undefined
+  });
+  const opened = host.openTable({ownerId: 'stage', listId: 'goods'});
+  if (!opened.ok) throw Error(opened.code);
+  const table = opened.value;
+  console.log(table.sum('price')); // {ok: true, value: 220}
+  table.setCell(2, 'price', 150);
+  console.log(table.sum('price')); // {ok: true, value: 250}
+  scratch.extensions.register(createExtension(scratch, table));
 }
 ```
+
+リストメニューを使う場合は `createExtension(scratch, undefined, lists)` に `BlockLists` を渡します。`choices()` で ID と表示名を提供し、`open(ref, callerTargetId)` で毎回権限を確認します。共有リストはステージ、専用リストは実行個体で解決し、クローンの宣言は原本から読みます。存続中は同じリスト実体を返し、削除や作品切替で解決を止めます。同名の別リストへの付け替えは行いません。
+
+`TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。関数ブロック、反復ブロック、実環境の VM 結線と作品の往復検証は今後実施します。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
 
 ## 関連 Issue
 

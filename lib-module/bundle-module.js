@@ -7,6 +7,7 @@ export const bundleModuleMetadata = Object.freeze({
     unsandboxed: extensionConfig.unsandboxed ? 'required' : 'not-needed'
 });
 /** The host owns the provider and registers the extension explicitly. */
-export function createExtension(scratch, api) {
-    return new TableExtension(scratch, api);
+export function createExtension(scratch, api, lists) {
+    return new TableExtension(scratch, api, lists);
 }
+export { createTableHost } from './table.js';

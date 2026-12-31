@@ -4,11 +4,17 @@
 
 English | [日本語](README.ja.md)
 
-Query, update and summarize rows and columns in Scratch lists. This is the development scaffold for [#430](https://github.com/kubohiroya/turbowarp-plus-packages/issues/430). The feature runtime is still planned.
+Query, update and summarize rows and columns in Scratch lists.
 
 ## Current behavior
 
-The **Table API connected?** block checks only whether the host supplied a provider. Loading `dist/turbowarp-table.js` on its own registers one block and returns false when queried. It starts no background work or network connections. The development ID `kubohiroyatable` and opcode `hasProvider` are provisional.
+The host supplies a live Scratch list and [Variable Table's pure model](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts). The extension implements table operations without loading React. A standalone sandbox with no provider reports `UNAVAILABLE`. The development ID `kubohiroyatable` and block opcodes are provisional.
+
+Use **sum of price in table**, then **set table row 2 column price to 150 as number**. In the example below, the sum changes from 220 to 250. Other blocks list columns, test existence, read a value, type or JSON, find the first exact match, check schemas, and report the last error code and row for this thread.
+
+- Row and matrix column numbers start at 1. Object columns use exact string keys. Missing cells and JSON null are distinct. Empty sums are zero. Missing cells and null do not contribute to a sum. Numeric strings cause an error.
+- Reads return copies. Writes validate the replacement row against any declared schema before replacing one list item and invalidating the monitor. Set `storage` to `native` or `json-text` for declared lists. Omit it to preserve each row's original format. Use `schema: null` for unresolved declarations to prevent writes.
+- Operation results are discriminated by `ok`. Failures carry a code and, when known, a one-based row. A successful block clears the thread's previous error. Error queries preserve it.
 
 ## Build and test
 
@@ -22,15 +28,30 @@ pnpm check
 
 ## Host integration
 
-After building, use the local package or its `/bundle-module` export. Importing it does not register blocks. The host supplies and owns the [draft Table interface](src/api.ts) implementation.
+Build locally and supply the model from Variable Table 0.7.1. The library accepts a [structural model and host interface](src/api.ts). Importing it does not register any blocks.
 
 ```ts
-import {createExtension, type Table, type ScratchApi} from '@kubohiroya/turbowarp-table';
+import * as model from '@kubohiroya/turbowarp-plus-editor-variable-table/model';
+import {createExtension, createTableHost, type Json, type ScratchApi} from '@kubohiroya/turbowarp-table';
 
-export function register(scratch: ScratchApi, api: Table) {
-  scratch.extensions.register(createExtension(scratch, api));
+export function register(scratch: ScratchApi) {
+  const list: {value: Json[]} = {value: ['{"price":100}', {price: 120}]};
+  const host = createTableHost(model, {
+    resolve: ref => ref.ownerId === 'stage' && ref.listId === 'goods' ? {list} : undefined
+  });
+  const opened = host.openTable({ownerId: 'stage', listId: 'goods'});
+  if (!opened.ok) throw Error(opened.code);
+  const table = opened.value;
+  console.log(table.sum('price')); // {ok: true, value: 220}
+  table.setCell(2, 'price', 150);
+  console.log(table.sum('price')); // {ok: true, value: 250}
+  scratch.extensions.register(createExtension(scratch, table));
 }
 ```
+
+For a list menu use `createExtension(scratch, undefined, lists)` with a `BlockLists` adapter. Its `choices()` supplies stable IDs and display text. Its `open(ref, callerTargetId)` must verify access on each call, resolve shared lists on the stage, and read local data from the executing clone with declarations from the original sprite. Return the same live list object while it exists. Stop resolving it on deletion or project change. Never fall back to a name match.
+
+`TableSource.call` can invoke a Named Functions reference on a snapshot for filter, map, reduce, find, and stable sort. Function blocks, loop blocks, production VM wiring and project round trips are pending. To roll back, disconnect the provider and restore the previous pinned package without rewriting lists or declarations.
 
 ## Tracking
 

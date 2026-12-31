@@ -5,8 +5,228 @@
       "opcode": "hasProvider",
       "blockType": "BOOLEAN",
       "text": "Table API connected?",
-      "description": "Checks whether the host supplied an API provider to this instance.",
+      "ja": "表 API に接続している",
+      "arguments": {}
+    },
+    {
+      "opcode": "columns",
+      "blockType": "REPORTER",
+      "text": "columns of [LIST]",
+      "ja": "[LIST] の列の一覧",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        }
+      }
+    },
+    {
+      "opcode": "cell",
+      "blockType": "REPORTER",
+      "text": "[LIST] row [ROW] column [COLUMN]",
+      "ja": "[LIST] の [ROW] 行目の [COLUMN]",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "ROW": {
+          "type": "NUMBER",
+          "defaultValue": 1
+        },
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        }
+      }
+    },
+    {
+      "opcode": "hasCell",
+      "blockType": "BOOLEAN",
+      "text": "[LIST] row [ROW] has [COLUMN]?",
+      "ja": "[LIST] の [ROW] 行目に [COLUMN] がある",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "ROW": {
+          "type": "NUMBER",
+          "defaultValue": 1
+        },
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        }
+      }
+    },
+    {
+      "opcode": "cellType",
+      "blockType": "REPORTER",
+      "text": "type of [LIST] row [ROW] column [COLUMN]",
+      "ja": "[LIST] の [ROW] 行目の [COLUMN] の型",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "ROW": {
+          "type": "NUMBER",
+          "defaultValue": 1
+        },
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        }
+      }
+    },
+    {
+      "opcode": "cellJson",
+      "blockType": "REPORTER",
+      "text": "JSON of [LIST] row [ROW] column [COLUMN]",
+      "ja": "[LIST] の [ROW] 行目の [COLUMN] の JSON",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "ROW": {
+          "type": "NUMBER",
+          "defaultValue": 1
+        },
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        }
+      }
+    },
+    {
+      "opcode": "setCell",
+      "blockType": "COMMAND",
+      "text": "set [LIST] row [ROW] column [COLUMN] to [VALUE] as [MODE]",
+      "ja": "[LIST] の [ROW] 行目の [COLUMN] を [VALUE] にする（[MODE]）",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "ROW": {
+          "type": "NUMBER",
+          "defaultValue": 1
+        },
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        },
+        "VALUE": {
+          "type": "STRING",
+          "defaultValue": "120"
+        },
+        "MODE": {
+          "type": "STRING",
+          "menu": "modes",
+          "defaultValue": "number"
+        }
+      }
+    },
+    {
+      "opcode": "findFirst",
+      "blockType": "REPORTER",
+      "text": "first row of [LIST] where [COLUMN] equals [VALUE] as [MODE]",
+      "ja": "[LIST] の [COLUMN] が [VALUE]（[MODE]）の最初の行",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        },
+        "VALUE": {
+          "type": "STRING",
+          "defaultValue": "120"
+        },
+        "MODE": {
+          "type": "STRING",
+          "menu": "modes",
+          "defaultValue": "number"
+        }
+      }
+    },
+    {
+      "opcode": "sum",
+      "blockType": "REPORTER",
+      "text": "sum of [COLUMN] in [LIST]",
+      "ja": "[LIST] の [COLUMN] 列の合計",
+      "arguments": {
+        "COLUMN": {
+          "type": "STRING",
+          "defaultValue": "price"
+        },
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        }
+      }
+    },
+    {
+      "opcode": "validRow",
+      "blockType": "BOOLEAN",
+      "text": "[LIST] row [ROW] matches its schema?",
+      "ja": "[LIST] の [ROW] 行目が宣言した型に合う",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        },
+        "ROW": {
+          "type": "NUMBER",
+          "defaultValue": 1
+        }
+      }
+    },
+    {
+      "opcode": "invalidCount",
+      "blockType": "REPORTER",
+      "text": "invalid row count of [LIST]",
+      "ja": "[LIST] の宣言に合わない行の数",
+      "arguments": {
+        "LIST": {
+          "type": "STRING",
+          "menu": "lists"
+        }
+      }
+    },
+    {
+      "opcode": "lastError",
+      "blockType": "REPORTER",
+      "text": "last table error",
+      "ja": "直前の表操作のエラー",
+      "arguments": {}
+    },
+    {
+      "opcode": "errorRow",
+      "blockType": "REPORTER",
+      "text": "row of last table error",
+      "ja": "直前の表操作のエラーの行番号",
       "arguments": {}
     }
-  ]
+  ],
+  "menus": {
+    "lists": {
+      "acceptReporters": true,
+      "items": "getLists"
+    },
+    "modes": {
+      "acceptReporters": false,
+      "items": [
+        "value",
+        "string",
+        "number",
+        "boolean",
+        "json"
+      ]
+    }
+  }
 }
