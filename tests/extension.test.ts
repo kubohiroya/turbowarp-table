@@ -307,3 +307,33 @@ it('uses released Named Functions to resolve saved IDs, legacy names, scopes and
   lists.dispose();
   functions.dispose();
 });
+
+it('connects the standalone bundle only to the current VM and releases its listeners', async () => {
+  const {standalone} = await import('../src/standalone.js');
+  const target = {id: 'sprite', isOriginal: true, variables: {
+    rows: {type: 'list', name: 'prices', value: ['{"price":10}', '{"price":20}']}
+  }};
+  const runtime = Object.assign(new EventEmitter(), {targets: [target], getEditingTarget: () => target});
+  const scratch = {...host('en'), vm: {runtime}};
+  const util = {target, thread: {}};
+  const args = {LIST: JSON.stringify({scope: 'sprite', listId: 'rows'}), COLUMN: 'price'};
+  const sandbox = standalone(scratch);
+  expect(sandbox.hasProvider()).toBe(false);
+  expect(sandbox.sum(args, util)).toBe('');
+  expect(sandbox.lastError({}, util)).toBe('UNAVAILABLE');
+  expect(runtime.eventNames()).toEqual([]);
+
+  scratch.extensions.unsandboxed = true;
+  const table = standalone(scratch);
+  expect(table.sum(args, util)).toBe(30);
+  const getListStorage = vi.fn(() => 'json-text');
+  Object.assign(runtime, {ext_kubohiroyanamedvalues: {getListStorage}});
+  expect(table.sum(args, util)).toBe(30);
+  expect(getListStorage).toHaveBeenCalledWith('sprite', 'rows');
+  expect(table.sum(args, {...util, target: {id: 'unknown'}})).toBe('');
+  expect(runtime.listenerCount('PROJECT_START')).toBe(1);
+  if (!('dispose' in table) || typeof table.dispose !== 'function') throw Error('missing standalone cleanup');
+  table.dispose();
+  expect(runtime.eventNames()).toEqual([]);
+  expect(table.sum(args, util)).toBe('');
+});

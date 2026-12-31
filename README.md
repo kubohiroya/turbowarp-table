@@ -8,7 +8,9 @@ Query, update and summarize rows and columns in Scratch lists.
 
 ## Current behavior
 
-The host supplies a live Scratch list and [Variable Table's pure model](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts). The extension implements table operations without loading React. A standalone sandbox with no provider reports `UNAVAILABLE`. The development ID `kubohiroyatable` and block opcodes are provisional.
+The host supplies a live Scratch list and [Variable Table's pure model](https://github.com/kubohiroya/turbowarp-plus-editor-variable-table/blob/0f219cbb3b9d59b94966637d3d400f5eee4a3b2f/src/model.ts). The extension implements table operations without loading React. The development ID `kubohiroyatable` and block opcodes are provisional.
+
+When authorized to run unsandboxed, the standalone bundle uses the included model with live lists in the current VM. For example, a sprite list containing `{"price":10}` and `{"price":20}` sums to 30 in the price column. Table looks up Named Values declarations on the original sprite each time it opens a list. In a sandbox or without a VM, operations report `UNAVAILABLE`.
 
 Use **sum of price in table**, then **set table row 2 column price to 150 as number**. In the example below, the sum changes from 220 to 250. Other blocks list columns, test existence, read a value, type or JSON, find the first exact match, check schemas, and report the last error code and row for this thread.
 
@@ -57,7 +59,7 @@ Row operations snapshot JSON function references and their captures at the start
 
 `TableSource.call` can invoke a Named Functions reference on a snapshot for filter, map, reduce, find, and stable sort. The five function blocks use these operations. The loop `forEachRow` snapshots one-based row numbers and values before the first branch, including nested loops. Inside the loop, use `currentRow` and `currentCell`.
 
-To wire a VM use `const lists = createScratchLists(model, runtime, namedValuesExtension)` and register `createExtension(scratch, undefined, lists)`. The adapter reads `getListDeclaration` and `getListStorage` on the original. It uses Named Functions 0.29.1's `function-calls/v1` port (`resolve` and `call` in the executing target). When available, `callResult` receives the cancellation signal directly. A missing port reports `UNAVAILABLE`, an unknown function reports `NOT_FOUND`, and a rejected call reports `CALL_FAILED`. Reset discards pending results and stops the invocation's own thread when the VM supports it. Stop or reload invalidates existing handles. Call `lists.dispose()` at teardown. Integration with real packaged projects is pending. To roll back, disconnect the provider and restore the previous pinned package without rewriting lists or declarations.
+To wire a VM use `const lists = createScratchLists(model, runtime, namedValuesExtension)` and register `createExtension(scratch, undefined, lists)`. The adapter reads `getListDeclaration` and `getListStorage` on the original. It uses Named Functions 0.29.1's `function-calls/v1` port (`resolve` and `call` in the executing target). When available, `callResult` receives the cancellation signal directly. A missing port reports `UNAVAILABLE`, an unknown function reports `NOT_FOUND`, and a rejected call reports `CALL_FAILED`. Reset discards pending results and stops the invocation's own thread when the VM supports it. Stop or reload invalidates existing handles. Call `lists.dispose()` at teardown. The sum was verified after SB3 reloads and in offline HTML with a local Plus Editor build. To roll back, disconnect the provider and restore the previous pinned package without rewriting lists or declarations.
 
 ## Tracking
 
