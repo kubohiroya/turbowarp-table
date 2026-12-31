@@ -25,7 +25,9 @@
   "type": "module",
   "files": [
     "assets/",
-    "dist/",
+    "dist/turbowarp-table.js",
+    "dist/extension-manifest.json",
+    "dist/extension-package.json",
     "src/",
     "lib-module/",
     "README.md",
