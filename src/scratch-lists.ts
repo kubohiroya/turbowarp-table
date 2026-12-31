@@ -55,7 +55,18 @@ BlockLists & {reset(): void; dispose(): void} {
       const owner = editing && original(editing);
       return runtime.targets.filter(t => t.isStage || t === owner).flatMap(t =>
         Object.entries(t.variables).filter(([, v]) => v.type === 'list').map(([listId, v]) =>
-          ({text: v.name, ref: {listId, ownerId: t.id}})));
+          ({text: v.name, ref: {listId, ownerId: t.id}, saved: {listId, scope: t.isStage ? 'stage' as const : 'sprite' as const}})));
+    },
+    openSaved({scope, listId}, callerId) {
+      // VM target IDs are regenerated when a project is loaded. List IDs persist.
+      const caller = runtime.targets.find(t => t.id === callerId);
+      if (!caller || disposed) return failure('NO_TARGET');
+      const candidates = runtime.targets.filter(t =>
+        (scope === 'stage' ? t.isStage : !t.isStage && t.isOriginal !== false) &&
+        Object.hasOwn(t.variables, listId) && t.variables[listId]?.type === 'list');
+      const owner = candidates[0];
+      if (candidates.length !== 1 || !owner || (!owner.isStage && original(caller) !== owner)) return failure('NO_LIST');
+      return this.open({ownerId: owner.id, listId}, callerId);
     },
     open(ref, callerId) {
       const {signal} = generation;

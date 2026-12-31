@@ -1,8 +1,10 @@
+import {createExtension as namedFunctions} from '@kubohiroya/turbowarp-named-functions/bundle-module';
+import {EventEmitter} from 'node:events';
 import {describe, expect, it, vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {parseExtensionBuildSettings} from '@kubohiroya/turbowarp-extension-manifest/build-profile';
 import * as model from '@kubohiroya/turbowarp-plus-editor-variable-table/model';
-import {bundleModuleMetadata, createTableHost, createExtension, type Table, type ScratchApi} from '../src/bundle-module.js';
+import {bundleModuleMetadata, createScratchLists, createTableHost, createExtension, type Table, type ScratchApi} from '../src/bundle-module.js';
 import {extensionConfig} from '../src/config.js';
 import definitions from '../src/block-definitions.json' with {type: 'json'};
 
@@ -98,8 +100,40 @@ describe('table blocks', () => {
 });
 
 describe('VM list adapter', () => {
+  it('restores stage and sprite menus with new target IDs and rejects ambiguous or lost lists', () => {
+    const list = (price: number) => ({name: 'goods', type: 'list', value: [{price}]});
+    const make = (id: string, price: number, isStage = false) => ({id, isStage, variables: {x: list(price)}});
+    const targets = [make('oldStage', 1, true), make('oldCat', 2)];
+    const runtime = Object.assign(new EventEmitter(), {targets, getEditingTarget: () => targets[1]});
+    const lists = createScratchLists(model, runtime);
+    const ext = createExtension(host('en'), undefined, lists);
+    const menu = ext.getLists();
+    expect(menu.map(item => JSON.parse(item.value))).toEqual([
+      {listId: 'x', scope: 'stage'}, {listId: 'x', scope: 'sprite'}
+    ]);
+    const previous = lists.open({ownerId: 'oldCat', listId: 'x'}, 'oldCat');
+    if (!previous.ok) throw Error(previous.code);
+    runtime.emit('RUNTIME_DISPOSED');
+    expect(previous.value.sum('price')).toMatchObject({ok: false, code: 'NO_LIST'});
+    const cat = make('newCat', 3);
+    targets.splice(0, 2, make('newStage', 4, true), cat);
+    runtime.emit('PROJECT_LOADED');
+    expect(ext.getLists()).toEqual(menu);
+    const util = {target: cat, thread: {}};
+    const read = (LIST: string) => ext.sum({LIST, COLUMN: 'price'}, util);
+    expect(read(menu[0]!.value)).toBe(4);
+    expect(read(menu[1]!.value)).toBe(3);
+    expect(read(JSON.stringify({ownerId: 'oldCat', listId: 'x'}))).toBe('');
+    targets.push(make('ambiguous', 9));
+    expect(read(menu[1]!.value)).toBe('');
+    targets.pop();
+    Reflect.deleteProperty(cat.variables, 'x');
+    expect(read(menu[1]!.value)).toBe('');
+    expect(ext.lastError({}, util)).toBe('NO_LIST');
+    lists.dispose();
+  });
+
   it('uses the executing clone, resolves declarations on the original, and cancels stale calls', async () => {
-    const {createScratchLists} = await import('../src/bundle-module.js');
     const original = {id: 'sprite', isOriginal: true, variables: {
       x: {name: 'goods', type: 'list', value: [{p: 2}]}
     }};
@@ -151,7 +185,6 @@ describe('VM list adapter', () => {
 });
 
 it('uses public resolve/call, maps failures and retires only the pending invocation on reset', async () => {
-  const {createScratchLists} = await import('../src/bundle-module.js');
   const target = {id: 'cat', variables: {x: {type: 'list', name: 'x', value: [{price: 4}]}}};
   const key = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
   const thread = {};
@@ -190,4 +223,87 @@ it('uses public resolve/call, maps failures and retires only the pending invocat
   finish(91);
   expect(await stale).toMatchObject({ok: false, code: 'CANCELLED'});
   lists.dispose();
+});
+
+describe('Variable Table model and block interchange', () => {
+  it.each([model.native, model.jsonText])('round-trips $id without interpreting cell data', storage => {
+    const schema: model.Schema = {type: 'object', required: ['price'], properties: {price: {type: 'integer'}}};
+    const original = {price: 10, code: '001', text: '{"x":1}', callback: {$function: 'never'}, value: null};
+    const row = model.setAt(original, ['price'], model.parseInput('１００', 'number'));
+    expect(model.misfitAt(row, schema)).toBeUndefined();
+    const value = [storage.encode(row), storage.encode({...original, price: 120})];
+    const list = {name: 'goods', type: 'list', value};
+    const target = {id: 'cat', variables: {goods: list}};
+    const adapter = createScratchLists(model, {targets: [target]}, {
+      getListStorage: () => storage.id, getListDeclaration: () => ({schema})
+    });
+    const extension = createExtension(host('ja'), undefined, adapter);
+    const util = {target, thread: {}};
+    const cell = {LIST: JSON.stringify({listId: 'goods', ownerId: 'cat'}), COLUMN: 'price', ROW: 2};
+    expect(extension.sum(cell, util)).toBe(220);
+    extension.setCell({...cell, MODE: 'number', VALUE: '150'}, util);
+    expect(extension.sum(cell, util)).toBe(250);
+    const saved = JSON.stringify({value: list.value, storage: storage.id, schema});
+    for (const VALUE of ['9007199254740993', '3.5']) {
+      extension.setCell({...cell, MODE: 'number', VALUE}, util);
+      expect(JSON.stringify({value: list.value, storage: storage.id, schema})).toBe(saved);
+    }
+    adapter.dispose();
+    const restored = JSON.parse(saved);
+    const decoded = restored.value.map((v: model.Json) => storage.decode(v));
+    expect(decoded).toEqual([100, 150].map(price => ({ok: true, value: {...original, price}})));
+    expect(restored.value.map((v: model.Json) => typeof v)).toEqual(
+      storage.id === 'native' ? ['object', 'object'] : ['string', 'string']);
+    expect(restored.schema).toEqual(schema);
+  });
+});
+
+it('uses released Named Functions to resolve saved IDs, legacy names, scopes and captures', async () => {
+  const sprite = (name: string, id: string) => ({
+    id: name, sprite: {clones: []}, isOriginal: true, getName: () => name,
+    variables: {goods: {name: 'goods', type: 'list', value: [{price: 100}, {price: 120}]}},
+    blocks: {_blocks: {hat: {id: 'hat', opcode: 'kubohiroyanamedfunctions_defineFunction', topLevel: true,
+      mutation: {blockInfo: {namedDefinition: {name: 'expensive', id, scope: 'sprite', run: 'frames',
+        schema: '{"type":"object","properties":{"row":{"type":"object"}},"required":["row"]}'}}}
+    }}}
+  });
+  const catId = 'a'.repeat(32);
+  const cat = sprite('Cat', catId);
+  const dog = sprite('Dog', 'b'.repeat(32));
+  const targets = [cat, dog];
+  type Thread = {topBlock: string, target: typeof cat};
+  const threads: Thread[] = [];
+  const runtime = Object.assign(new EventEmitter(), {
+    targets, threads, getTargetById: (id: string) => targets.find(t => t.id === id),
+    _pushThread(topBlock: string, target: typeof cat) {
+      const thread = {topBlock, target};
+      threads.push(thread);
+      queueMicrotask(() => {
+        const util = {thread};
+        const price = Number(functions.functionArgument({PATH: 'row.price'}, util));
+        const minimum = Number(functions.functionArgument({PATH: 'minimum'}, util));
+        functions.returnValue({VALUE: price > minimum}, util);
+      });
+      return thread;
+    }
+  });
+  const scratch = host('en');
+  const functions = namedFunctions({...scratch, extensions: {unsandboxed: true, register: vi.fn()},
+    BlockType: {...scratch.BlockType, LOOP: 'loop', XML: 'xml'},
+    ArgumentType: {...scratch.ArgumentType, IMAGE: 'image'}, vm: {runtime}});
+  const lists = createScratchLists(model, runtime);
+  const opened = lists.open({ownerId: cat.id, listId: 'goods'}, cat.id);
+  if (!opened.ok) throw Error(opened.code);
+  const table = opened.value;
+  const captured = {args: {minimum: 110}};
+  const saved = {$function: catId + ':beforeRename', with: captured};
+  const pending = table.filterRows(saved);
+  captured.args.minimum = 200;
+  expect(await pending).toEqual({ok: true, value: [{price: 120}]});
+  const legacy = {$function: 'expensive', sprite: 'Cat', with: {args: {minimum: 110}}};
+  expect(await table.findRow(JSON.stringify(legacy))).toEqual({ok: true, value: 2});
+  expect(await table.findRow({...legacy, sprite: 'Dog'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
+  expect(threads.map(t => t.target.id)).toEqual(['Cat', 'Cat', 'Cat', 'Cat']);
+  lists.dispose();
+  functions.dispose();
 });

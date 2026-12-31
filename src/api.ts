@@ -58,7 +58,9 @@ export interface TableSource<Schema, FunctionRef = unknown> {
 }
 
 /** Resolve menu identities in the executing target, including its own clone-local list. */
+export type SavedList = {listId: string, scope: 'stage' | 'sprite'};
 export interface BlockLists {
-  choices(): readonly {text: string, ref: ListRef}[];
+  choices(): readonly {text: string, ref: ListRef, saved?: SavedList}[];
+  openSaved?(ref: SavedList, callerTargetId: string): Result<Table>;
   open(ref: ListRef, callerTargetId: string): Result<Table>;
 }
