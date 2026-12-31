@@ -1,6 +1,6 @@
 import {deepStrictEqual, ok} from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {mkdtemp, mkdir, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, readdir, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -24,7 +24,11 @@ export async function checkDistributionArchives(root: string) {
     await mkdir(npmRoot);
     await mkdir(releaseRoot);
     await run('tar', ['-xzf', path.join(temporary, packed.filename), '-C', npmRoot]);
-    assertSameDistribution(expected.files, (await readDistribution(path.join(npmRoot, 'package'))).files);
+    const packageRoot = path.join(npmRoot, 'package');
+    assertSameDistribution(expected.files, (await readDistribution(packageRoot)).files);
+    // Development descriptors and source maps must stay out of the published package.
+    deepStrictEqual((await readdir(path.join(packageRoot, 'dist'))).sort(),
+      [expected.descriptor.bundle.file, expected.descriptor.api.file, 'extension-package.json'].sort());
 
     const archive = path.join(temporary, 'release.zip');
     await prepareReleaseArchive(root, archive);

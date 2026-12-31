@@ -3,6 +3,7 @@
 // Description: Query, update and summarize rows and columns in Scratch lists.
 // By: Hiroya Kubo
 // License: MPL-2.0
+// Unsandboxed: required
 
 (function (Scratch) {
   'use strict';
@@ -26,7 +27,7 @@ var extensionConfig = Object.freeze({
 	description: "Query, update and summarize rows and columns in Scratch lists.",
 	author: "Hiroya Kubo",
 	license: "MPL-2.0",
-	unsandboxed: false,
+	unsandboxed: true,
 	docsURI: "https://github.com/kubohiroya/turbowarp-table#readme",
 	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMxNDdFNzYiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHJlY3QgeD0iOSIgeT0iMTAiIHdpZHRoPSIzMCIgaGVpZ2h0PSIyOCIgcng9IjMiLz48cGF0aCBkPSJNOSAxOWgzME05IDI4aDMwTTIwIDE5djE5Ii8+PC9nPjwvc3ZnPgo="
 });
@@ -1390,16 +1391,17 @@ function createScratchLists(model, runtime, values) {
 			if (disposed || !caller) return failure("NO_TARGET");
 			if (!owner || !owner.isStage && original(caller) !== owner) return failure("NO_LIST");
 			const instance = owner.isStage ? owner : caller;
-			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner);
+			const { listId } = ref;
+			const declared = owner.variables[listId];
+			const initial = instance.variables[listId];
+			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (owner.isStage || original(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
 			return createTableHost(model, {
-				resolve({ listId }) {
-					if (!live() || !Object.hasOwn(instance.variables, listId)) return;
-					const list = instance.variables[listId];
-					if (list?.type !== "list" || !Array.isArray(list.value)) return;
+				resolve() {
+					if (!live() || !initial || !Array.isArray(initial.value)) return;
 					const storage = values?.getListStorage(owner.id, listId);
 					const declaration = values?.getListDeclaration(owner.id, listId);
 					return {
-						list,
+						list: initial,
 						...storage ? { storage } : {},
 						...declaration ? { schema: declaration.schema ?? null } : {}
 					};

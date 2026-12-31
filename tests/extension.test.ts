@@ -133,6 +133,43 @@ describe('VM list adapter', () => {
     lists.dispose();
   });
 
+  it('keeps restored rows typed and invalidates clone handles on deletion or replacement', async () => {
+    const rows = (price: number) => ({name: 'goods', type: 'list', value: [{price,
+      code: '005', text: '{"x":1}', fn: {$function: 'f'}, nested: [false, null]}]});
+    const original = {id: 'cat', variables: {x: rows(10)}};
+    const clone = (id: string, price: number) => ({id, isOriginal: false, sprite: {clones: [original]},
+      variables: {x: rows(price)}});
+    const first = clone('first', 20);
+    const second = clone('second', 30);
+    const runtime = {targets: [original, first, second],
+      [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {
+        callResult: vi.fn(async () => ({ok: true, value: 1}))
+      }};
+    const lists = createScratchLists(model, runtime);
+    const ref = {ownerId: 'cat', listId: 'x'};
+    const opened = lists.open(ref, first.id);
+    if (!opened.ok) throw Error(opened.code);
+    const table = opened.value;
+    const saved = JSON.stringify(first.variables.x.value);
+    expect(table.setCell(1, 'price', 41).ok).toBe(true);
+    first.variables.x.value = JSON.parse(saved);
+    expect(table.sum('price')).toEqual({ok: true, value: 20});
+    expect(table.setCell(1, 'price', Number.MAX_SAFE_INTEGER + 1)).toMatchObject({code: 'PRECISION'});
+    expect(first.variables.x.value).toEqual(rows(20).value);
+    expect(original.variables.x).toEqual(rows(10));
+    expect(second.variables.x).toEqual(rows(30));
+
+    const pending = table.mapRows({$function: 'f'});
+    Reflect.deleteProperty(original.variables, 'x');
+    expect(lists.open(ref, first.id)).toEqual({ok: false, code: 'NO_LIST'});
+    original.variables.x = rows(70);
+    expect(await pending).toMatchObject({ok: false, code: 'CANCELLED'});
+    expect(table.setCell(1, 'price', 99)).toEqual({ok: false, code: 'NO_LIST'});
+    expect(first.variables.x.value).toEqual(rows(20).value);
+    expect(original.variables.x).toEqual(rows(70));
+    lists.dispose();
+  });
+
   it('uses the executing clone, resolves declarations on the original, and cancels stale calls', async () => {
     const original = {id: 'sprite', isOriginal: true, variables: {
       x: {name: 'goods', type: 'list', value: [{p: 2}]}
@@ -303,6 +340,9 @@ it('uses released Named Functions to resolve saved IDs, legacy names, scopes and
   const legacy = {$function: 'expensive', sprite: 'Cat', with: {args: {minimum: 110}}};
   expect(await table.findRow(JSON.stringify(legacy))).toEqual({ok: true, value: 2});
   expect(await table.findRow({...legacy, sprite: 'Dog'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
+  // A replacement with the same name has a different persistent definition ID.
+  cat.blocks = sprite('Cat', 'c'.repeat(32)).blocks;
+  expect(await table.findRow({$function: catId + ':expensive'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
   expect(threads.map(t => t.target.id)).toEqual(['Cat', 'Cat', 'Cat', 'Cat']);
   lists.dispose();
   functions.dispose();

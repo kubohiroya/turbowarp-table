@@ -67,6 +67,7 @@ export default defineConfig(({mode}) => ({
       description: extensionConfig.description,
       author: extensionConfig.author,
       license: extensionConfig.license,
+      unsandboxed: 'required',
       fileName: bundleFile
     }),
     extensionManifestPlugin({
