@@ -100,7 +100,7 @@ describe('table blocks', () => {
 });
 
 describe('VM list adapter', () => {
-  it('restores stage and sprite menus with new target IDs and rejects ambiguous or lost lists', () => {
+  it('restores stage and sprite menus with new target IDs and rejects lost lists', () => {
     const list = (price: number) => ({name: 'goods', type: 'list', value: [{price}]});
     const make = (id: string, price: number, isStage = false) => ({id, isStage, variables: {x: list(price)}});
     const targets = [make('oldStage', 1, true), make('oldCat', 2)];
@@ -124,9 +124,11 @@ describe('VM list adapter', () => {
     expect(read(menu[0]!.value)).toBe(4);
     expect(read(menu[1]!.value)).toBe(3);
     expect(read(JSON.stringify({ownerId: 'oldCat', listId: 'x'}))).toBe('');
-    targets.push(make('ambiguous', 9));
-    expect(read(menu[1]!.value)).toBe('');
-    targets.pop();
+    // The same sprite, imported again, has a list with the same ID.
+    const again = make('again', 9);
+    targets.push(again);
+    expect(read(menu[1]!.value)).toBe(3);
+    expect(ext.sum({LIST: menu[1]!.value, COLUMN: 'price'}, {target: again, thread: {}})).toBe(9);
     Reflect.deleteProperty(cat.variables, 'x');
     expect(read(menu[1]!.value)).toBe('');
     expect(ext.lastError({}, util)).toBe('NO_LIST');
@@ -369,7 +371,7 @@ it('connects the standalone bundle only to the current VM and releases its liste
   expect(table.sum(args, util)).toBe('');
 });
 
-it('rechecks saved sprite IDs during comparison when another original is imported', async () => {
+it('keeps to the list of the caller when another original with the same ID is imported', async () => {
   const make = (id: string, key: string, price: number) => ({id, variables: {
     [key]: {type: 'list', name: 'items', value: [{price}, {price: 1}, {price: 2}]}
   }});
@@ -387,11 +389,13 @@ it('rechecks saved sprite IDs during comparison when another original is importe
   expect(lists.openSaved!(ref, copy.id)).toMatchObject({code: 'NO_LIST'});
   const pending = current.value.sortRows('compare');
   targets.push(make('import', 'x', 7));
-  expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
-  expect(callResult).toHaveBeenCalledTimes(1);
-  expect(current.value.setCell(1, 'price', 0)).toEqual({ok: false, code: 'NO_LIST'});
-  expect(lists.openSaved!(ref, clone.id)).toMatchObject({code: 'NO_LIST'});
-  expect(targets.map(t => Object.values(t.variables)[0]!.value[0]!.price)).toEqual([3, 5, 4, 7]);
+  expect((await pending).ok).toBe(true);
+  expect(callResult.mock.calls.length).toBeGreaterThan(1);
+  expect(current.value.setCell(1, 'price', 0).ok).toBe(true);
+  const imported = lists.openSaved!(ref, 'import');
+  if (!imported.ok) throw Error(imported.code);
+  expect(imported.value.setCell(1, 'price', 8).ok).toBe(true);
+  expect(targets.map(t => Object.values(t.variables)[0]!.value[0]!.price)).toEqual([3, 0, 4, 8]);
   lists.dispose();
 });
 

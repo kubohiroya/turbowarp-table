@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-table",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Query, update and summarize rows and columns in Scratch lists.",
   "author": {
     "name": "Hiroya Kubo",

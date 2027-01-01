@@ -1373,15 +1373,10 @@ function createScratchLists(model, runtime, values) {
 		if (!disposed) generation = new AbortController();
 	}
 	const stop = listen(runtime, projectBoundaries(reset));
-	function savedOwner({ scope, listId }) {
-		let owner;
-		for (const target of runtime.targets) {
-			if (scope === "stage" ? !target.isStage : target.isStage || target.isOriginal === false) continue;
-			if (!Object.hasOwn(target.variables, listId) || target.variables[listId]?.type !== "list") continue;
-			if (owner) return;
-			owner = target;
-		}
-		return owner;
+	function savedOwner({ scope, listId }, caller) {
+		const owner = scope === "stage" ? runtime.targets.find((target) => target.isStage) : originalOf(caller);
+		if (!owner || scope === "sprite" && owner.isStage) return;
+		return Object.hasOwn(owner.variables, listId) && owner.variables[listId]?.type === "list" ? owner : void 0;
 	}
 	const lists = {
 		reset,
@@ -1408,12 +1403,13 @@ function createScratchLists(model, runtime, values) {
 			})));
 		},
 		openSaved({ scope, listId }, callerId) {
-			if (disposed || !runtime.targets.some((t) => t.id === callerId)) return failure("NO_TARGET");
+			const caller = runtime.targets.find((t) => t.id === callerId);
+			if (disposed || !caller) return failure("NO_TARGET");
 			const saved = {
 				scope,
 				listId
 			};
-			const owner = savedOwner(saved);
+			const owner = savedOwner(saved, caller);
 			return owner ? lists.open({
 				ownerId: owner.id,
 				listId
@@ -1429,7 +1425,7 @@ function createScratchLists(model, runtime, values) {
 			const { listId } = ref;
 			const declared = owner.variables[listId];
 			const initial = instance.variables[listId];
-			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
+			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (!saved || savedOwner(saved, caller) === owner) && (owner.isStage || originalOf(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
 			return createTableHost(model, {
 				resolve() {
 					if (!live() || !initial || !Array.isArray(initial.value)) return;
@@ -1459,15 +1455,81 @@ moduleMetadata(extensionConfig);
 function createExtension(scratch, api, lists) {
 	return new TableExtension(scratch, api, lists);
 }
+// src/list-copies.ts
+/**
+* Keeps the choices of a duplicated sprite on its own lists. The VM gives these lists new IDs, but corrects only the
+* blocks of Scratch. Returns a function that stops it.
+*/
+function followCopies(vm, menuOpcode) {
+	const known = /* @__PURE__ */ new WeakSet();
+	const fields = (target) => Object.values(target.blocks?._blocks ?? {}).flatMap((block) => block?.opcode === menuOpcode && block.fields?.lists ? [block.fields.lists] : []);
+	const listOf = (target, id) => Object.hasOwn(target.variables, id) && target.variables[id]?.type === "list" ? target.variables[id] : void 0;
+	const base = (target) => (target.sprite?.name ?? "").replace(/\d+$/, "");
+	const signature = (target) => JSON.stringify([
+		base(target),
+		Object.values(target.variables).map(({ name, type }) => [name, type]).sort(),
+		fields(target).map(({ value }) => String(value)).sort()
+	]);
+	function useOwn(copy, others) {
+		const choices = fields(copy).flatMap((field) => {
+			const listId = spriteList(field.value);
+			return listId === void 0 || listOf(copy, listId) ? [] : [{
+				field,
+				listId
+			}];
+		});
+		if (!choices.length) return;
+		const same = signature(copy);
+		const sources = others.filter((target) => signature(target) === same);
+		const own = new Map(Object.entries(copy.variables).flatMap(([id, { type, name }]) => type === "list" ? [[name, id]] : []));
+		let changed = false;
+		for (const { field, listId } of choices) {
+			const source = sources.find((target) => listOf(target, listId));
+			const id = source && own.get(listOf(source, listId).name);
+			if (!id) continue;
+			field.value = JSON.stringify({
+				listId: id,
+				scope: "sprite"
+			});
+			changed = true;
+		}
+		if (changed) copy.blocks?.resetCache?.();
+	}
+	function follow() {
+		const { targets } = vm.runtime;
+		const stage = targets.find((target) => target.isStage);
+		const sprites = targets.filter((target) => !target.isStage && target.isOriginal !== false && target.sprite);
+		const added = sprites.filter((target) => !known.has(target.sprite));
+		if (stage && known.has(stage) && added.length) {
+			const before = sprites.filter((target) => known.has(target.sprite));
+			for (const target of added) useOwn(target, before);
+		}
+		if (stage) known.add(stage);
+		for (const target of added) known.add(target.sprite);
+	}
+	follow();
+	return vm.on ? listen(vm, { targetsUpdate: follow }) : () => void 0;
+}
+function spriteList(value) {
+	try {
+		const ref = typeof value === "string" ? JSON.parse(value) : void 0;
+		return ref?.scope === "sprite" && typeof ref.listId === "string" ? ref.listId : void 0;
+	} catch {}
+}
 // src/standalone.ts
 function standalone(scratch) {
-	const runtime = scratch.extensions.unsandboxed && scratch.vm?.runtime;
-	if (!runtime) return createExtension(scratch);
+	const vm = scratch.extensions.unsandboxed && scratch.vm;
+	if (!vm) return createExtension(scratch);
+	const { runtime } = vm;
 	const lists = createScratchLists(model_exports, runtime, {
 		getListStorage: (owner, id) => runtime.ext_kubohiroyanamedvalues?.getListStorage?.(owner, id),
 		getListDeclaration: (owner, id) => runtime.ext_kubohiroyanamedvalues?.getListDeclaration?.(owner, id)
 	});
-	return Object.assign(createExtension(scratch, void 0, lists), { dispose: lists.dispose });
+	const stop = followCopies(vm, extensionConfig.id + "_menu_lists");
+	return Object.assign(createExtension(scratch, void 0, lists), { dispose() {
+		stop();
+		lists.dispose();
+	} });
 }
 // src/index.ts
 requireUnsandboxed(Scratch, extensionConfig);
