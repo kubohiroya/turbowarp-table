@@ -39,15 +39,11 @@ BlockLists & {reset(): void; dispose(): void} {
     if (!disposed) generation = new AbortController();
   }
   const stop = listen(runtime, projectBoundaries(reset));
-  function savedOwner({scope, listId}: SavedList) {
-    let owner: Target | undefined;
-    for (const target of runtime.targets) {
-      if (scope === 'stage' ? !target.isStage : target.isStage || target.isOriginal === false) continue;
-      if (!Object.hasOwn(target.variables, listId) || target.variables[listId]?.type !== 'list') continue;
-      if (owner) return;
-      owner = target;
-    }
-    return owner;
+  // List IDs persist, but importing a sprite twice gives both the same ones. A sprite list is always the caller's own.
+  function savedOwner({scope, listId}: SavedList, caller: Target) {
+    const owner = scope === 'stage' ? runtime.targets.find(target => target.isStage) : originalOf(caller);
+    if (!owner || (scope === 'sprite' && owner.isStage)) return;
+    return Object.hasOwn(owner.variables, listId) && owner.variables[listId]?.type === 'list' ? owner : undefined;
   }
   const lists = {
     reset,
@@ -66,10 +62,11 @@ BlockLists & {reset(): void; dispose(): void} {
           ({text: v.name, ref: {listId, ownerId: t.id}, saved: {listId, scope: t.isStage ? 'stage' as const : 'sprite' as const}})));
     },
     openSaved({scope, listId}: SavedList, callerId: string) {
-      // VM target IDs are regenerated when a project is loaded. List IDs persist.
-      if (disposed || !runtime.targets.some(t => t.id === callerId)) return failure('NO_TARGET');
+      // VM target IDs are regenerated when a project is loaded.
+      const caller = runtime.targets.find(t => t.id === callerId);
+      if (disposed || !caller) return failure('NO_TARGET');
       const saved = {scope, listId};
-      const owner = savedOwner(saved);
+      const owner = savedOwner(saved, caller);
       return owner ? lists.open({ownerId: owner.id, listId}, callerId, saved) : failure('NO_LIST');
     },
     open(ref: ListRef, callerId: string, saved?: SavedList) {
@@ -84,7 +81,7 @@ BlockLists & {reset(): void; dispose(): void} {
       const declared = owner.variables[listId];
       const initial = instance.variables[listId];
       const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) &&
-        (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) &&
+        (!saved || savedOwner(saved, caller) === owner) && (owner.isStage || originalOf(caller) === owner) &&
         Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === 'list' &&
         Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === 'list';
       return createTableHost<S>(model, {

@@ -12,18 +12,12 @@ export function createScratchLists(model, runtime, values) {
             generation = new AbortController();
     }
     const stop = listen(runtime, projectBoundaries(reset));
-    function savedOwner({ scope, listId }) {
-        let owner;
-        for (const target of runtime.targets) {
-            if (scope === 'stage' ? !target.isStage : target.isStage || target.isOriginal === false)
-                continue;
-            if (!Object.hasOwn(target.variables, listId) || target.variables[listId]?.type !== 'list')
-                continue;
-            if (owner)
-                return;
-            owner = target;
-        }
-        return owner;
+    // List IDs persist, but importing a sprite twice gives both the same ones. A sprite list is always the caller's own.
+    function savedOwner({ scope, listId }, caller) {
+        const owner = scope === 'stage' ? runtime.targets.find(target => target.isStage) : originalOf(caller);
+        if (!owner || (scope === 'sprite' && owner.isStage))
+            return;
+        return Object.hasOwn(owner.variables, listId) && owner.variables[listId]?.type === 'list' ? owner : undefined;
     }
     const lists = {
         reset,
@@ -42,11 +36,12 @@ export function createScratchLists(model, runtime, values) {
             return runtime.targets.filter(t => t.isStage || t === owner).flatMap(t => Object.entries(t.variables).filter(([, v]) => v.type === 'list').map(([listId, v]) => ({ text: v.name, ref: { listId, ownerId: t.id }, saved: { listId, scope: t.isStage ? 'stage' : 'sprite' } })));
         },
         openSaved({ scope, listId }, callerId) {
-            // VM target IDs are regenerated when a project is loaded. List IDs persist.
-            if (disposed || !runtime.targets.some(t => t.id === callerId))
+            // VM target IDs are regenerated when a project is loaded.
+            const caller = runtime.targets.find(t => t.id === callerId);
+            if (disposed || !caller)
                 return failure('NO_TARGET');
             const saved = { scope, listId };
-            const owner = savedOwner(saved);
+            const owner = savedOwner(saved, caller);
             return owner ? lists.open({ ownerId: owner.id, listId }, callerId, saved) : failure('NO_LIST');
         },
         open(ref, callerId, saved) {
@@ -63,7 +58,7 @@ export function createScratchLists(model, runtime, values) {
             const declared = owner.variables[listId];
             const initial = instance.variables[listId];
             const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) &&
-                (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) &&
+                (!saved || savedOwner(saved, caller) === owner) && (owner.isStage || originalOf(caller) === owner) &&
                 Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === 'list' &&
                 Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === 'list';
             return createTableHost(model, {
