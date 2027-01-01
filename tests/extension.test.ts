@@ -339,7 +339,7 @@ it('uses released Named Functions to resolve saved IDs, legacy names, scopes and
   expect(await pending).toEqual({ok: true, value: [{price: 120}]});
   const legacy = {$function: 'expensive', sprite: 'Cat', with: {args: {minimum: 110}}};
   expect(await table.findRow(JSON.stringify(legacy))).toEqual({ok: true, value: 2});
-  expect(await table.findRow({...legacy, sprite: 'Dog'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
+  expect(await table.findRow({...legacy, sprite: 'Dog'})).toEqual({ok: false, code: 'OUT_OF_SCOPE', row: 1});
   // A replacement with the same name has a different persistent definition ID.
   cat.blocks = sprite('Cat', 'c'.repeat(32)).blocks;
   expect(await table.findRow({$function: catId + ':expensive'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
