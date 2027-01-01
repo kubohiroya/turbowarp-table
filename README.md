@@ -20,7 +20,7 @@ Use **sum of price in table**, then **set table row 2 column price to 150 as num
 
 ## Build and test
 
-Use Node.js 26 and pnpm 11.28.8. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.
+Use Node.js 26 and pnpm 12.31.0. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.
 
 ```sh
 pnpm install --frozen-lockfile

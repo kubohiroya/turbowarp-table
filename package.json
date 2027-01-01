@@ -42,7 +42,7 @@
     "scripts/distribution-artifacts.ts",
     "scripts/prepare-release.ts"
   ],
-  "packageManager": "pnpm@11.28.8",
+  "packageManager": "pnpm@12.31.0",
   "exports": {
     ".": {
       "types": "./lib-module/bundle-module.d.ts",
