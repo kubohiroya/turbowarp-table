@@ -20,7 +20,7 @@ Use **sum of price in table**, then **set table row 2 column price to 150 as num
 
 ## Build and test
 
-Use Node.js 26 and pnpm 11.28.8. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.
+Use Node.js 26 and pnpm 12.31.0. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -55,11 +55,11 @@ export function register(scratch: ScratchApi) {
 
 For a list menu use `createExtension(scratch, undefined, lists)` with a `BlockLists` adapter. Its `choices()` supplies stable IDs and display text. Its `open(ref, callerTargetId)` must verify access on each call, resolve shared lists on the stage, and read local data from the executing clone with declarations from the original sprite. Return the same live list object while it exists. Stop resolving it on deletion or project change. Never fall back to a name match.
 
-`createScratchLists` stores a list ID and scope in the menu, for example `{"listId":"goods","scope":"sprite"}`. Use `stage` for shared lists and `sprite` for lists local to the executing instance. Target IDs can change on reload. A missing or ambiguous list ID in that scope reports `NO_LIST`. Older `ownerId` references require a live matching ID. Deleting or replacing the list on the original invalidates existing handles and discards pending row function results even when a clone still has its copy.
+`createScratchLists` stores a list ID and scope in the menu, for example `{"listId":"goods","scope":"sprite"}`. Use `stage` for shared lists and `sprite` for lists local to the executing instance. Target IDs can change on reload. A missing or ambiguous list ID in that scope reports `NO_LIST`, even on an open handle if importing another sprite creates a duplicate ID. Older `ownerId` references require a live matching ID. Deleting or replacing the list on the original invalidates existing handles and discards pending row function results even when a clone still has its copy.
 
 Row operations snapshot JSON function references and their captures at the start. Named Functions resolves references with IDs after a rename and legacy references by name and sprite.
 
-`TableSource.call` can invoke a Named Functions reference on a snapshot for filter, map, reduce, find, and stable sort. The five function blocks use these operations. The loop `forEachRow` snapshots one-based row numbers and values before the first branch, including nested loops. Inside the loop, use `currentRow` and `currentCell`.
+`TableSource.call` can invoke a Named Functions reference on a snapshot for filter, map, reduce, find, and stable sort. The five function blocks use these operations. Hosts may implement `TableSource.isCurrent(ref, list)` to check identity without loading declarations on every comparison. By default Table checks `resolve(ref)?.list === list`. If the list disappears, is replaced or becomes ambiguous while waiting for the function, the operation returns `CANCELLED` with the original row number. Sorting reports the left row of the interrupted comparison and returns no partial order. The loop `forEachRow` snapshots one-based row numbers and values before the first branch, including nested loops. Inside the loop, use `currentRow` and `currentCell`.
 
 To wire a VM use `const lists = createScratchLists(model, runtime, namedValuesExtension)` and register `createExtension(scratch, undefined, lists)`. The adapter reads `getListDeclaration` and `getListStorage` on the original. It calls functions in the executing target through `callResult` of the `function-calls/v1` port, which needs Named Functions 0.30.0 or later. Without it, calls report `UNAVAILABLE`. Otherwise the code is the one that Named Functions reports, such as `NOT_FOUND`, `OUT_OF_SCOPE` or `EXECUTION_FAILED`. Reset cancels pending calls, and Named Functions stops their scripts. Stop or reload invalidates existing handles. Call `lists.dispose()` at teardown. The sum was verified after SB3 reloads and in offline HTML with a local Plus Editor build. To roll back, disconnect the provider and restore the previous pinned package without rewriting lists or declarations.
 

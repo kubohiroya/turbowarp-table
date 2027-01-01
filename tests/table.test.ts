@@ -134,3 +134,29 @@ describe('live table', () => {
     expect(data.map(item => item.p)).toEqual([2, 1, 2]);
   });
 });
+
+it('discards a suspended comparison if the source now resolves a different list', async () => {
+  const rows = [{p: 3}, {p: 2}, {p: 1}];
+  const replacement = {value: [{p: 0}]};
+  const call = vi.fn(async () => ({ok: true as const, value: 1}));
+  const {table, resolve, list} = setup(rows, {}, call);
+  const pending = table.sortRows('compare');
+  resolve.mockReturnValue({list: replacement});
+  expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(list.value).toEqual([{p: 3}, {p: 2}, {p: 1}]);
+  expect(replacement.value).toEqual([{p: 0}]);
+});
+
+it.each(['native', 'json-text'] as const)('checks safe integer boundaries after %s restoration', storage => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const rows = [{'01': max - 1, '1': 0}, {'01': 1, '1': max}];
+  const saved = JSON.stringify(rows.map(row => model[storage === 'native' ? 'native' : 'jsonText'].encode(row)));
+  const {table, list} = setup(JSON.parse(saved), {storage});
+  expect(unwrap(table.sum('01'))).toBe(max);
+  expect(unwrap(table.cell(1, '1'))).toBe(0);
+  expect(table.setCell(1, '01', max + 1)).toEqual({ok: false, code: 'PRECISION', row: 1});
+  expect(JSON.stringify(list.value)).toBe(saved);
+  unwrap(table.setCell(1, '01', max));
+  expect(table.sum('01')).toEqual({ok: false, code: 'PRECISION', row: 2});
+});

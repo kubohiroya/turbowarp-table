@@ -20,7 +20,7 @@ Scratch のリストを表として扱い、行や列の検索、更新、集計
 
 ## ビルドと検証
 
-Node.js 26 と pnpm 11.28.8 を使用します。単体版、マニフェスト、型定義付きの ESM モジュールを生成します。
+Node.js 26 と pnpm 12.31.0 を使用します。単体版、マニフェスト、型定義付きの ESM モジュールを生成します。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -55,11 +55,11 @@ export function register(scratch: ScratchApi) {
 
 リストメニューを使う場合は `createExtension(scratch, undefined, lists)` に `BlockLists` を渡します。`choices()` で ID と表示名を提供し、`open(ref, callerTargetId)` で毎回権限を確認します。共有リストはステージ、専用リストは実行個体で解決し、クローンの宣言は原本から読みます。存続中は同じリスト実体を返し、削除や作品切替で解決を止めます。同名の別リストへの付け替えは行いません。
 
-`createScratchLists` のメニューには `{"listId":"goods","scope":"sprite"}` のようにリスト ID と範囲だけを保存します。`stage` は共有リスト、`sprite` は実行個体の専用リストです。再読込後に所有元の ID が変わっても、範囲内で一意なリストを解決します。同じ範囲の ID が重複・欠落していたら `NO_LIST` になります。旧 `ownerId` 形式はその ID の実体がある間だけ使えます。原本のリストが削除・置換されると、クローンにリストが残っていても以前の参照は失効し、待機中の行関数の結果を破棄します。
+`createScratchLists` のメニューには `{"listId":"goods","scope":"sprite"}` のようにリスト ID と範囲だけを保存します。`stage` は共有リスト、`sprite` は実行個体の専用リストです。再読込後に所有元の ID が変わっても、範囲内で一意なリストを解決します。同じ範囲の ID が重複・欠落していたら `NO_LIST` になります。リストを開いた後でスプライトを取り込み、ID が重複した場合も同様です。旧 `ownerId` 形式はその ID の実体がある間だけ使えます。原本のリストが削除・置換されると、クローンにリストが残っていても以前の参照は失効し、待機中の行関数の結果を破棄します。
 
 関数値と捕捉した値は行処理の開始時に複製します。ID 付きの関数値は改名後もその ID で解決し、旧形式は名前と所有スプライトで解決します。
 
-`TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。5種類の関数ブロックからこれらを利用できます。「各行について」は開始時の行番号と値を固定し、入れ子ごとに「現在の行番号」「現在の行の列」を取得できます。
+`TableSource.call` で Named Functions の関数参照を呼び出し、開始時の行の写しを絞り込み・変換・集計・検索・安定ソートに使えます。5種類の関数ブロックからこれらを利用できます。比較のたびに宣言を読み直さずに済むよう、ホストは `TableSource.isCurrent(ref, list)` を提供できます。省略時は `resolve(ref)?.list === list` で確認します。関数の待機中にリストが削除・置換されたり、ID が重複したりすると、元の行番号と `CANCELLED` を返します。並べ替えの中断時は、比較していた左側の元の行番号を返し、途中までの並びを返しません。「各行について」は開始時の行番号と値を固定し、入れ子ごとに「現在の行番号」「現在の行の列」を取得できます。
 
 VM 結線には `const lists = createScratchLists(model, runtime, namedValuesExtension)` を用意し、`createExtension(scratch, undefined, lists)` を登録します。原本の `getListDeclaration` と `getListStorage` を参照し、関数は `function-calls/v1` の `callResult` を使い、実行個体として呼びます。Named Functions 0.30.0 以降が必要で、なければ `UNAVAILABLE` を返します。それ以外の失敗は、`NOT_FOUND`、`OUT_OF_SCOPE`、`EXECUTION_FAILED` など Named Functions のコードをそのまま返します。リセット時は待機中の呼び出しを中断し、関数のスクリプトは Named Functions が止めます。全停止・再読み込みで参照を失効し、破棄時に `lists.dispose()` を呼びます。ローカルの Plus Editor で SB3 の再読込後とオフライン HTML で合計を確認しました。切り戻し時は提供元の結線を外し、リストや宣言を変更せず固定版を戻します。
 

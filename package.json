@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-table",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Query, update and summarize rows and columns in Scratch lists.",
   "author": {
     "name": "Hiroya Kubo",
@@ -42,7 +42,7 @@
     "scripts/distribution-artifacts.ts",
     "scripts/prepare-release.ts"
   ],
-  "packageManager": "pnpm@11.28.8",
+  "packageManager": "pnpm@12.31.0",
   "exports": {
     ".": {
       "types": "./lib-module/bundle-module.d.ts",
@@ -72,7 +72,7 @@
     "release:archive": "node scripts/prepare-release.ts"
   },
   "dependencies": {
-    "@kubohiroya/turbowarp-runtime-adapter": "^0.7.1"
+    "@kubohiroya/turbowarp-runtime-adapter": "^0.7.2"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

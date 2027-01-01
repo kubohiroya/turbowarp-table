@@ -19,7 +19,7 @@ var __exportAll = (all, no_symbols) => {
 	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
 	return target;
 };
-// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.0/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
 /** What every extension of the family needs to describe itself to TurboWarp. No DOM and no VM. */
 /** What an entry for bundles says about the extension before there is a host. */
 var moduleMetadata = ({ id, unsandboxed }) => Object.freeze({
@@ -1273,8 +1273,14 @@ function createTableHost(model, source) {
 				return success(matches);
 			});
 		}
+		const call = source.call?.bind(source);
+		const live = () => source.isCurrent?.(ref, initial) ?? source.resolve(ref)?.list === initial;
 		return success({
-			...rowOperations(() => read((state) => success(state.rows.map(copy))), source.call?.bind(source)),
+			...rowOperations(() => read((state) => success(state.rows.map(copy))), call && (async (fn, args) => {
+				if (!live()) return failure("CANCELLED");
+				const result = await call(fn, args);
+				return live() ? result : failure("CANCELLED");
+			})),
 			columns: () => read((state) => {
 				return success(model.columnKeys(state.rows.map((value) => ({
 					ok: true,
@@ -1340,7 +1346,7 @@ function createTableHost(model, source) {
 	}
 	return { openTable };
 }
-// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.0/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
 var FUNCTION_CALLS_PORT = Symbol.for("@kubohiroya/turbowarp-named-functions/function-calls/v1");
 /** Undefined when Named Functions is missing or too old to report failure and cancellation. */
 function functionsOf(runtime) {
@@ -1367,7 +1373,17 @@ function createScratchLists(model, runtime, values) {
 		if (!disposed) generation = new AbortController();
 	}
 	const stop = listen(runtime, projectBoundaries(reset));
-	return {
+	function savedOwner({ scope, listId }) {
+		let owner;
+		for (const target of runtime.targets) {
+			if (scope === "stage" ? !target.isStage : target.isStage || target.isOriginal === false) continue;
+			if (!Object.hasOwn(target.variables, listId) || target.variables[listId]?.type !== "list") continue;
+			if (owner) return;
+			owner = target;
+		}
+		return owner;
+	}
+	const lists = {
 		reset,
 		dispose() {
 			if (disposed) return;
@@ -1392,17 +1408,18 @@ function createScratchLists(model, runtime, values) {
 			})));
 		},
 		openSaved({ scope, listId }, callerId) {
-			const caller = runtime.targets.find((t) => t.id === callerId);
-			if (!caller || disposed) return failure("NO_TARGET");
-			const candidates = runtime.targets.filter((t) => (scope === "stage" ? t.isStage : !t.isStage && t.isOriginal !== false) && Object.hasOwn(t.variables, listId) && t.variables[listId]?.type === "list");
-			const owner = candidates[0];
-			if (candidates.length !== 1 || !owner || !owner.isStage && originalOf(caller) !== owner) return failure("NO_LIST");
-			return this.open({
+			if (disposed || !runtime.targets.some((t) => t.id === callerId)) return failure("NO_TARGET");
+			const saved = {
+				scope,
+				listId
+			};
+			const owner = savedOwner(saved);
+			return owner ? lists.open({
 				ownerId: owner.id,
 				listId
-			}, callerId);
+			}, callerId, saved) : failure("NO_LIST");
 		},
-		open(ref, callerId) {
+		open(ref, callerId, saved) {
 			const { signal } = generation;
 			const caller = runtime.targets.find((t) => t.id === callerId);
 			const owner = runtime.targets.find((t) => t.id === ref.ownerId);
@@ -1412,7 +1429,7 @@ function createScratchLists(model, runtime, values) {
 			const { listId } = ref;
 			const declared = owner.variables[listId];
 			const initial = instance.variables[listId];
-			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (owner.isStage || originalOf(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
+			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
 			return createTableHost(model, {
 				resolve() {
 					if (!live() || !initial || !Array.isArray(initial.value)) return;
@@ -1424,6 +1441,7 @@ function createScratchLists(model, runtime, values) {
 						...declaration ? { schema: declaration.schema ?? null } : {}
 					};
 				},
+				isCurrent: (_, list) => list === initial && live() && Array.isArray(initial.value),
 				async call(fn, args) {
 					if (!live()) return failure("CANCELLED");
 					const result = await callFunction(runtime, fn, args, callerId, { signal });
@@ -1434,6 +1452,7 @@ function createScratchLists(model, runtime, values) {
 			}).openTable(ref);
 		}
 	};
+	return lists;
 }
 moduleMetadata(extensionConfig);
 /** The host owns the provider and registers the extension explicitly. */
