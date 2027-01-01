@@ -78,6 +78,8 @@ export interface ListBinding<Schema> {
 }
 export interface TableSource<Schema, FunctionRef = unknown> {
     resolve(ref: Readonly<ListRef>): ListBinding<Schema> | undefined;
+    /** Optional identity-only check for suspended calls. Equivalent to resolve(ref)?.list === list. */
+    isCurrent?(ref: Readonly<ListRef>, list: ListBinding<Schema>['list']): boolean;
     call?(fn: FunctionRef, args: Json[]): Promise<Result<Json>>;
 }
 /** Resolve menu identities in the executing target, including its own clone-local list. */
