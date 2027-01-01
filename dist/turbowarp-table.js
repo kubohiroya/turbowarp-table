@@ -1345,11 +1345,11 @@ var FUNCTION_CALLS_PORT = Symbol.for("@kubohiroya/turbowarp-named-functions/func
 /** Undefined when Named Functions is missing or too old to report failure and cancellation. */
 function functionsOf(runtime) {
 	const port = runtime && Reflect.get(runtime, FUNCTION_CALLS_PORT);
-	return typeof port?.tryCall === "function" ? port : void 0;
+	return typeof port?.callResult === "function" ? port : void 0;
 }
 /** Calls a function as a script of the target would. Never rejects. */
 function callFunction(runtime, callee, args, targetId, options) {
-	return functionsOf(runtime)?.tryCall(callee, args, targetId, options) ?? Promise.resolve(failure$1("UNAVAILABLE"));
+	return functionsOf(runtime)?.callResult(callee, args, targetId, options) ?? Promise.resolve(failure$1("UNAVAILABLE"));
 }
 /** The sprite or stage whose blocks a target runs. Undefined for a clone whose original is gone. */
 function originalOf(target) {

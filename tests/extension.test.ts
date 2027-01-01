@@ -143,7 +143,7 @@ describe('VM list adapter', () => {
     const second = clone('second', 30);
     const runtime = {targets: [original, first, second],
       [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {
-        tryCall: vi.fn(async () => ({ok: true, value: 1}))
+        callResult: vi.fn(async () => ({ok: true, value: 1}))
       }};
     const lists = createScratchLists(model, runtime);
     const ref = {ownerId: 'cat', listId: 'x'};
@@ -177,7 +177,7 @@ describe('VM list adapter', () => {
     const clone = {id: 'clone', isOriginal: false, sprite: {clones: [original]}, variables: {
       x: {name: 'goods', type: 'list', value: [{p: 5}, {p: 8}]}
     }};
-    const port = {tryCall: vi.fn(async (_fn: unknown, args: {p: number}[]) => ({ok: true, value: args[0]!.p}))};
+    const port = {callResult: vi.fn(async (_fn: unknown, args: {p: number}[]) => ({ok: true, value: args[0]!.p}))};
     const runtime = {targets: [original, clone], getEditingTarget: () => original,
       [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: port};
     const values = {getListStorage: vi.fn(() => 'native' as const), getListDeclaration: vi.fn(() => undefined)};
@@ -186,7 +186,7 @@ describe('VM list adapter', () => {
     const args = {LIST: ext.getLists()[0]!.value, FN: {$function: 'price'}};
     const util = {thread: {}, target: clone};
     expect(await ext.mapRows(args, util)).toEqual([5, 8]);
-    expect(port.tryCall).toHaveBeenCalledWith(args.FN, [{p: 5}], 'clone', expect.any(Object));
+    expect(port.callResult).toHaveBeenCalledWith(args.FN, [{p: 5}], 'clone', expect.any(Object));
     expect(values.getListStorage).toHaveBeenCalledWith('sprite', 'x');
     expect(lists.open({ownerId: 'clone', listId: 'x'}, 'sprite').ok).toBe(false);
     const delayed = ext.mapRows(args, util);
@@ -224,7 +224,7 @@ describe('VM list adapter', () => {
 it('passes on what the function calls port reports and cancels only the pending call on reset', async () => {
   const target = {id: 'cat', variables: {x: {type: 'list', name: 'x', value: [{price: 4}]}}};
   const key = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
-  const tryCall = vi.fn((fn: unknown, args: {price: number}[], _: string, {signal}: {signal: AbortSignal}) => {
+  const callResult = vi.fn((fn: unknown, args: {price: number}[], _: string, {signal}: {signal: AbortSignal}) => {
     if (fn === 'hidden') return Promise.resolve({ok: false, code: 'OUT_OF_SCOPE', message: 'hidden'});
     if (fn !== 'wait') return Promise.resolve({ok: true, value: args[0]!.price});
     return new Promise(resolve => signal.addEventListener('abort', () =>
@@ -242,10 +242,10 @@ it('passes on what the function calls port reports and cancels only the pending 
   // A version of Named Functions before 0.30.0.
   runtime[key] = {resolve: () => ({}), call: async () => 1};
   expect(await rows.mapRows('price')).toEqual({ok: false, code: 'UNAVAILABLE', row: 1});
-  runtime[key] = {tryCall};
+  runtime[key] = {callResult};
   expect(await rows.mapRows('hidden')).toEqual({ok: false, code: 'OUT_OF_SCOPE', row: 1});
   expect(await rows.mapRows({$function: 'price'})).toEqual({ok: true, value: [4]});
-  expect(tryCall).toHaveBeenLastCalledWith({$function: 'price'}, [{price: 4}], 'cat', {signal: expect.any(AbortSignal)});
+  expect(callResult).toHaveBeenLastCalledWith({$function: 'price'}, [{price: 4}], 'cat', {signal: expect.any(AbortSignal)});
   const pending = rows.mapRows('wait');
   lists.reset();
   expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
