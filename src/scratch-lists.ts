@@ -1,4 +1,5 @@
-import {invoke} from './function-call.js';
+import {listen, projectBoundaries} from '@kubohiroya/turbowarp-runtime-adapter/extension';
+import {callFunction, originalOf} from '@kubohiroya/turbowarp-runtime-adapter/ports';
 import type {BlockLists, Json, ListBinding, ListRef, SavedList, StorageMode, TableModel} from './api.js';
 import {createTableHost} from './table.js';
 import {failure, jsonError, success} from './values.js';
@@ -18,7 +19,6 @@ type Target = {
 };
 export type ListRuntime = {
   targets: readonly Target[];
-  _stopThread?(thread: object): void;
   getEditingTarget?(): Target | undefined;
   on?(event: string, listener: () => void): void;
   off?(event: string, listener: () => void): void;
@@ -28,8 +28,6 @@ export interface ListDeclarations {
   getListStorage(targetId: string, listId: string): StorageMode | undefined;
   getListDeclaration(targetId: string, listId: string): {schema?: unknown} | undefined;
 }
-const original = (target: Target) => target.isOriginal === false ? target.sprite?.clones[0] : target;
-const boundaries = ['PROJECT_STOP_ALL', 'PROJECT_START', 'PROJECT_LOADED', 'RUNTIME_DISPOSED'];
 
 /** Resolve saved owner IDs against the caller, never against the currently edited target. */
 export function createScratchLists<S>(model: TableModel<S>, runtime: ListRuntime, values?: ListDeclarations):
@@ -40,7 +38,7 @@ BlockLists & {reset(): void; dispose(): void} {
     generation.abort();
     if (!disposed) generation = new AbortController();
   }
-  for (const event of boundaries) runtime.on?.(event, reset);
+  const stop = listen(runtime, projectBoundaries(reset));
   function savedOwner({scope, listId}: SavedList) {
     let owner: Target | undefined;
     for (const target of runtime.targets) {
@@ -57,12 +55,12 @@ BlockLists & {reset(): void; dispose(): void} {
       if (disposed) return;
       disposed = true;
       reset();
-      for (const event of boundaries) (runtime.off ?? runtime.removeListener)?.call(runtime, event, reset);
+      stop();
     },
     choices() {
       if (disposed) return [];
       const editing = runtime.getEditingTarget?.();
-      const owner = editing && original(editing);
+      const owner = editing && originalOf(editing);
       return runtime.targets.filter(t => t.isStage || t === owner).flatMap(t =>
         Object.entries(t.variables).filter(([, v]) => v.type === 'list').map(([listId, v]) =>
           ({text: v.name, ref: {listId, ownerId: t.id}, saved: {listId, scope: t.isStage ? 'stage' as const : 'sprite' as const}})));
@@ -79,14 +77,14 @@ BlockLists & {reset(): void; dispose(): void} {
       const caller = runtime.targets.find(t => t.id === callerId);
       const owner = runtime.targets.find(t => t.id === ref.ownerId);
       if (disposed || !caller) return failure('NO_TARGET');
-      if (!owner || (!owner.isStage && original(caller) !== owner)) return failure('NO_LIST');
+      if (!owner || (!owner.isStage && originalOf(caller) !== owner)) return failure('NO_LIST');
       const instance = owner.isStage ? owner : caller;
       // A clone can outlive a list declaration or keep a copy of the old list.
       const {listId} = ref;
       const declared = owner.variables[listId];
       const initial = instance.variables[listId];
       const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) &&
-        (!saved || savedOwner(saved) === owner) && (owner.isStage || original(caller) === owner) &&
+        (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) &&
         Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === 'list' &&
         Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === 'list';
       return createTableHost<S>(model, {
@@ -102,7 +100,9 @@ BlockLists & {reset(): void; dispose(): void} {
         },
         isCurrent: (_, list) => list === initial && live() && Array.isArray(initial.value),
         async call(fn, args) {
-          const result = await invoke(runtime, fn, args, callerId, signal);
+          if (!live()) return failure('CANCELLED');
+          const result = await callFunction(runtime, fn, args, callerId, {signal});
+          if (!live()) return failure('CANCELLED');
           if (!result.ok) return result;
           return jsonError(result.value) ? failure('INVALID_RETURN') : success(result.value as Json);
         }

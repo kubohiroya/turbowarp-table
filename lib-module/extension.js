@@ -1,3 +1,4 @@
+import { describeExtension, isJapanese } from '@kubohiroya/turbowarp-runtime-adapter/extension';
 import { extensionConfig } from './config.js';
 import definitions from './block-definitions.json' with { type: 'json' };
 import { copy, failure, jsonError, success } from './values.js';
@@ -38,13 +39,10 @@ export class TableExtension {
         this.loops = new WeakMap();
         this.errors = new WeakMap();
     }
-    get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
+    get japanese() { return isJapanese(this.scratch); }
     getInfo() {
         return {
-            id: extensionConfig.id,
-            name: this.japanese ? '表' : this.scratch.translate(definitions.extensionName),
-            docsURI: extensionConfig.docsURI,
-            blockIconURI: extensionConfig.blockIconURI,
+            ...describeExtension(this.scratch, extensionConfig, definitions, '表'),
             menus: {
                 lists: definitions.menus.lists,
                 ops: { acceptReporters: false, items: definitions.menus.ops.items.map(value => ({
@@ -53,16 +51,7 @@ export class TableExtension {
                 modes: { ...definitions.menus.modes, items: definitions.menus.modes.items.map(value => ({
                         value, text: this.japanese ? modeNames[value] : value
                     })) }
-            },
-            blocks: definitions.blocks.map(block => ({
-                opcode: block.opcode,
-                blockType: this.scratch.BlockType[block.blockType] ?? 'loop',
-                ...(block.blockType === 'LOOP' ? { branchCount: 1 } : {}),
-                text: this.japanese ? block.ja : this.scratch.translate(block.text),
-                arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, arg]) => [name, {
-                        ...arg, type: this.scratch.ArgumentType[arg.type]
-                    }]))
-            }))
+            }
         };
     }
     getLists() {

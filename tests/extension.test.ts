@@ -221,21 +221,16 @@ describe('VM list adapter', () => {
   });
 });
 
-it('uses public resolve/call, maps failures and retires only the pending invocation on reset', async () => {
+it('passes on what the function calls port reports and cancels only the pending call on reset', async () => {
   const target = {id: 'cat', variables: {x: {type: 'list', name: 'x', value: [{price: 4}]}}};
   const key = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
-  const thread = {};
-  let finish!: (value: number) => void;
-  const call = vi.fn(async (name: string, args: {price: number}[], _: string, options: {onThread(t: object): void}) => {
-    if (name === 'fail') throw Error('invalid');
-    if (name === 'wait') {
-      options.onThread(thread);
-      return new Promise<number>(resolve => { finish = resolve; });
-    }
-    return args[0]!.price;
+  const callResult = vi.fn((fn: unknown, args: {price: number}[], _: string, {signal}: {signal: AbortSignal}) => {
+    if (fn === 'hidden') return Promise.resolve({ok: false, code: 'OUT_OF_SCOPE', message: 'hidden'});
+    if (fn !== 'wait') return Promise.resolve({ok: true, value: args[0]!.price});
+    return new Promise(resolve => signal.addEventListener('abort', () =>
+      resolve({ok: false, code: 'CANCELLED', message: 'stopped'})));
   });
-  const port = {resolve: (name: string) => name === 'missing' ? undefined : {}, call};
-  const runtime = {targets: [target], _stopThread: vi.fn(), [key]: port};
+  const runtime: {targets: typeof target[]; [key]?: object} = {targets: [target]};
   const lists = createScratchLists(model, runtime);
   function open() {
     const result = lists.open({ownerId: target.id, listId: 'x'}, target.id);
@@ -243,22 +238,18 @@ it('uses public resolve/call, maps failures and retires only the pending invocat
     return result.value;
   }
   const rows = open();
-  expect(await rows.mapRows('missing')).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
-  expect(call).not.toHaveBeenCalled();
-  expect(await rows.mapRows('fail')).toEqual({ok: false, code: 'CALL_FAILED', row: 1});
+  expect(await rows.mapRows('price')).toEqual({ok: false, code: 'UNAVAILABLE', row: 1});
+  // A version of Named Functions before 0.30.0.
+  runtime[key] = {resolve: () => ({}), call: async () => 1};
+  expect(await rows.mapRows('price')).toEqual({ok: false, code: 'UNAVAILABLE', row: 1});
+  runtime[key] = {callResult};
+  expect(await rows.mapRows('hidden')).toEqual({ok: false, code: 'OUT_OF_SCOPE', row: 1});
   expect(await rows.mapRows({$function: 'price'})).toEqual({ok: true, value: [4]});
-  expect(call).toHaveBeenLastCalledWith('{"$function":"price"}', [{price: 4}], 'cat', expect.anything());
+  expect(callResult).toHaveBeenLastCalledWith({$function: 'price'}, [{price: 4}], 'cat', {signal: expect.any(AbortSignal)});
   const pending = rows.mapRows('wait');
   lists.reset();
   expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
-  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
-  finish(90);
-  const next = open();
-  expect(await next.mapRows('price')).toEqual({ok: true, value: [4]});
-  const stale = next.mapRows('wait');
-  runtime[key] = {...port};
-  finish(91);
-  expect(await stale).toMatchObject({ok: false, code: 'CANCELLED'});
+  expect(await open().mapRows('price')).toEqual({ok: true, value: [4]});
   lists.dispose();
 });
 
@@ -407,17 +398,16 @@ it('rechecks saved sprite IDs during comparison when another original is importe
 it('cancels a suspended second comparison on stop and ignores the late result', async () => {
   const data = [{p: 4}, {p: 1}, {p: 3}, {p: 2}];
   const cat = {id: 'cat', variables: {x: {type: 'list', name: 'items', value: data}}};
-  const thread = {};
-  let resume!: (value: number) => void;
   let ready!: () => void;
   const waiting = new Promise<void>(resolve => { ready = resolve; });
-  const call = vi.fn().mockResolvedValueOnce(1).mockImplementationOnce((_fn, _args, _id, {onThread}) => {
-    onThread(thread);
-    ready();
-    return new Promise<number>(resolve => { resume = resolve; });
-  });
-  const runtime = Object.assign(new EventEmitter(), {targets: [cat], _stopThread: vi.fn(),
-    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {resolve: () => ({}), call}});
+  // The second call finishes just as it is cancelled. Its result must not be used.
+  const callResult = vi.fn().mockResolvedValueOnce({ok: true, value: 1})
+    .mockImplementationOnce((_fn, _args, _id, {signal}: {signal: AbortSignal}) => {
+      ready();
+      return new Promise(resolve => signal.addEventListener('abort', () => resolve({ok: true, value: 1})));
+    });
+  const runtime = Object.assign(new EventEmitter(), {targets: [cat],
+    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {callResult}});
   const lists = createScratchLists(model, runtime);
   const ext = createExtension(host('ja'), undefined, lists);
   const util = {thread: {}, target: cat};
@@ -427,10 +417,7 @@ it('cancels a suspended second comparison on stop and ignores the late result', 
   expect(await pending).toBe('');
   expect(ext.lastError({}, util)).toBe('CANCELLED');
   expect(ext.errorRow({}, util)).toBe(3);
-  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
-  resume(1);
-  await Promise.resolve();
-  expect(call).toHaveBeenCalledTimes(2);
+  expect(callResult).toHaveBeenCalledTimes(2);
   expect(cat.variables.x.value.map(row => row.p)).toEqual([4, 1, 3, 2]);
   lists.dispose();
 });

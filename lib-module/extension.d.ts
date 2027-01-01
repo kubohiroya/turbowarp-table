@@ -20,10 +20,6 @@ export declare class TableExtension implements TurboWarpExtension {
     constructor(scratch: ScratchApi, api?: Table | undefined, lists?: BlockLists | undefined);
     private get japanese();
     getInfo(): {
-        id: string;
-        name: string;
-        docsURI: string;
-        blockIconURI: string;
         menus: {
             lists: {
                 acceptReporters: boolean;
@@ -44,23 +40,17 @@ export declare class TableExtension implements TurboWarpExtension {
                 acceptReporters: boolean;
             };
         };
+        id: string;
+        name: string;
+        docsURI: string | undefined;
+        blockIconURI: string | undefined;
         blocks: {
-            text: string;
-            arguments: {
-                [k: string]: {
-                    type: string;
-                    menu: string;
-                } | {
-                    type: string;
-                    defaultValue: number;
-                } | {
-                    type: string;
-                    defaultValue: string;
-                };
-            };
-            branchCount?: number;
-            opcode: string;
             blockType: string;
+            text: string;
+            arguments: Record<string, import("@kubohiroya/turbowarp-runtime-adapter/extension").DescribedArgument>;
+            branchCount?: number;
+            isEdgeActivated?: boolean;
+            opcode: string;
         }[];
     };
     getLists(): {

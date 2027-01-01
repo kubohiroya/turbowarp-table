@@ -1,8 +1,7 @@
-import { invoke } from './function-call.js';
+import { listen, projectBoundaries } from '@kubohiroya/turbowarp-runtime-adapter/extension';
+import { callFunction, originalOf } from '@kubohiroya/turbowarp-runtime-adapter/ports';
 import { createTableHost } from './table.js';
 import { failure, jsonError, success } from './values.js';
-const original = (target) => target.isOriginal === false ? target.sprite?.clones[0] : target;
-const boundaries = ['PROJECT_STOP_ALL', 'PROJECT_START', 'PROJECT_LOADED', 'RUNTIME_DISPOSED'];
 /** Resolve saved owner IDs against the caller, never against the currently edited target. */
 export function createScratchLists(model, runtime, values) {
     let generation = new AbortController();
@@ -12,8 +11,7 @@ export function createScratchLists(model, runtime, values) {
         if (!disposed)
             generation = new AbortController();
     }
-    for (const event of boundaries)
-        runtime.on?.(event, reset);
+    const stop = listen(runtime, projectBoundaries(reset));
     function savedOwner({ scope, listId }) {
         let owner;
         for (const target of runtime.targets) {
@@ -34,14 +32,13 @@ export function createScratchLists(model, runtime, values) {
                 return;
             disposed = true;
             reset();
-            for (const event of boundaries)
-                (runtime.off ?? runtime.removeListener)?.call(runtime, event, reset);
+            stop();
         },
         choices() {
             if (disposed)
                 return [];
             const editing = runtime.getEditingTarget?.();
-            const owner = editing && original(editing);
+            const owner = editing && originalOf(editing);
             return runtime.targets.filter(t => t.isStage || t === owner).flatMap(t => Object.entries(t.variables).filter(([, v]) => v.type === 'list').map(([listId, v]) => ({ text: v.name, ref: { listId, ownerId: t.id }, saved: { listId, scope: t.isStage ? 'stage' : 'sprite' } })));
         },
         openSaved({ scope, listId }, callerId) {
@@ -58,7 +55,7 @@ export function createScratchLists(model, runtime, values) {
             const owner = runtime.targets.find(t => t.id === ref.ownerId);
             if (disposed || !caller)
                 return failure('NO_TARGET');
-            if (!owner || (!owner.isStage && original(caller) !== owner))
+            if (!owner || (!owner.isStage && originalOf(caller) !== owner))
                 return failure('NO_LIST');
             const instance = owner.isStage ? owner : caller;
             // A clone can outlive a list declaration or keep a copy of the old list.
@@ -66,7 +63,7 @@ export function createScratchLists(model, runtime, values) {
             const declared = owner.variables[listId];
             const initial = instance.variables[listId];
             const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) &&
-                (!saved || savedOwner(saved) === owner) && (owner.isStage || original(caller) === owner) &&
+                (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) &&
                 Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === 'list' &&
                 Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === 'list';
             return createTableHost(model, {
@@ -83,7 +80,11 @@ export function createScratchLists(model, runtime, values) {
                 },
                 isCurrent: (_, list) => list === initial && live() && Array.isArray(initial.value),
                 async call(fn, args) {
-                    const result = await invoke(runtime, fn, args, callerId, signal);
+                    if (!live())
+                        return failure('CANCELLED');
+                    const result = await callFunction(runtime, fn, args, callerId, { signal });
+                    if (!live())
+                        return failure('CANCELLED');
                     if (!result.ok)
                         return result;
                     return jsonError(result.value) ? failure('INVALID_RETURN') : success(result.value);

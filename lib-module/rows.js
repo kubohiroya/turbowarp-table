@@ -12,7 +12,7 @@ export function rowOperations(snapshot, call) {
             return problem ? failure(problem, row) : success(copy(result.value));
         }
         catch {
-            return failure('CALL_FAILED', row);
+            return failure('EXECUTION_FAILED', row);
         }
     }
     // Snapshot JSON function references before the first suspension. Other host tokens stay opaque.

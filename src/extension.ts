@@ -1,3 +1,4 @@
+import {describeExtension, isJapanese} from '@kubohiroya/turbowarp-runtime-adapter/extension';
 import {extensionConfig} from './config.js';
 import definitions from './block-definitions.json' with {type: 'json'};
 import type {ScratchApi, TurboWarpExtension} from './runtime-api.js';
@@ -33,14 +34,11 @@ export class TableExtension implements TurboWarpExtension {
   private readonly errors = new WeakMap<object, Failure>();
   constructor(private readonly scratch: ScratchApi, readonly api?: Table, private readonly lists?: BlockLists) {}
 
-  private get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
+  private get japanese() { return isJapanese(this.scratch); }
 
   getInfo() {
     return {
-      id: extensionConfig.id,
-      name: this.japanese ? '表' : this.scratch.translate(definitions.extensionName),
-      docsURI: extensionConfig.docsURI,
-      blockIconURI: extensionConfig.blockIconURI,
+      ...describeExtension(this.scratch, extensionConfig, definitions, '表'),
       menus: {
         lists: definitions.menus.lists,
         ops: {acceptReporters: false, items: definitions.menus.ops.items.map(value => ({
@@ -49,16 +47,7 @@ export class TableExtension implements TurboWarpExtension {
         modes: {...definitions.menus.modes, items: definitions.menus.modes.items.map(value => ({
           value, text: this.japanese ? modeNames[value] : value
         }))}
-      },
-      blocks: definitions.blocks.map(block => ({
-        opcode: block.opcode,
-        blockType: this.scratch.BlockType[block.blockType as keyof ScratchApi['BlockType']] ?? 'loop',
-        ...(block.blockType === 'LOOP' ? {branchCount: 1} : {}),
-        text: this.japanese ? block.ja : this.scratch.translate(block.text),
-        arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, arg]) => [name, {
-          ...arg, type: this.scratch.ArgumentType[arg.type as keyof ScratchApi['ArgumentType']]
-        }]))
-      }))
+      }
     };
   }
 

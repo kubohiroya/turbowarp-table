@@ -19,17 +19,62 @@ var __exportAll = (all, no_symbols) => {
 	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
 	return target;
 };
-// src/config.ts
-var extensionConfig = Object.freeze({
-	id: "kubohiroyatable",
-	slug: "turbowarp-table",
-	name: "TurboWarp Table",
-	description: "Query, update and summarize rows and columns in Scratch lists.",
-	author: "Hiroya Kubo",
-	license: "MPL-2.0",
-	unsandboxed: true,
-	docsURI: "https://github.com/kubohiroya/turbowarp-table#readme",
-	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMxNDdFNzYiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHJlY3QgeD0iOSIgeT0iMTAiIHdpZHRoPSIzMCIgaGVpZ2h0PSIyOCIgcng9IjMiLz48cGF0aCBkPSJNOSAxOWgzME05IDI4aDMwTTIwIDE5djE5Ii8+PC9nPjwvc3ZnPgo="
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
+/** What every extension of the family needs to describe itself to TurboWarp. No DOM and no VM. */
+/** What an entry for bundles says about the extension before there is a host. */
+var moduleMetadata = ({ id, unsandboxed }) => Object.freeze({
+	formatVersion: 1,
+	id,
+	unsandboxed: unsandboxed ? "required" : "not-needed"
+});
+/** For a standalone script, before it registers an extension that cannot work in the sandbox. */
+function requireUnsandboxed({ extensions }, { name, unsandboxed }) {
+	if (unsandboxed && !extensions.unsandboxed) throw new Error(`${name} must run unsandboxed. When TurboWarp asks to load it, choose to run it without the sandbox.`);
+}
+var isJapanese = ({ translate }) => /^ja(?:-|$)/i.test(translate?.language ?? "");
+/** `getInfo` without the menus, from `extension-config.json` and `block-definitions.json`. */
+function describeExtension(scratch, config, definitions, japaneseName) {
+	const japanese = isJapanese(scratch);
+	const typeIn = (types, type) => types[type];
+	return {
+		id: config.id,
+		name: japanese ? japaneseName : scratch.translate(definitions.extensionName),
+		docsURI: config.docsURI,
+		blockIconURI: config.blockIconURI,
+		blocks: definitions.blocks.map((block) => ({
+			opcode: block.opcode,
+			...block.blockType === "EVENT" ? { isEdgeActivated: false } : {},
+			...block.blockType === "LOOP" ? { branchCount: 1 } : {},
+			blockType: typeIn(scratch.BlockType, block.blockType) ?? block.blockType.toLowerCase(),
+			text: japanese ? block.ja : scratch.translate(block.text),
+			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
+				...argument,
+				type: typeIn(scratch.ArgumentType, argument.type)
+			}]))
+		}))
+	};
+}
+/** Listens until the returned function is called. Does nothing without a runtime. */
+function listen(runtime, listeners) {
+	for (const [event, listener] of Object.entries(listeners)) runtime?.on?.(event, listener);
+	return () => {
+		const off = runtime?.off ?? runtime?.removeListener;
+		for (const [event, listener] of Object.entries(listeners)) off?.call(runtime, event, listener);
+	};
+}
+/**
+* For `listen`: when what belongs to one run or one project ends. The VM disposes the runtime for each project, but
+* keeps the extensions for the next one, so this is the time to forget and not to stop listening.
+*/
+var projectBoundaries = (reset) => ({
+	PROJECT_STOP_ALL: reset,
+	PROJECT_START: reset,
+	PROJECT_LOADED: reset,
+	RUNTIME_DISPOSED: reset
+});
+var failure$1 = (code) => ({
+	ok: false,
+	code
 });
 // node_modules/.pnpm/@kubohiroya+turbowarp-plus-editor-variable-table@0.7.1_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@kubohiroya/turbowarp-plus-editor-variable-table/dist/model.js
 var model_exports = /* @__PURE__ */ __exportAll({
@@ -368,6 +413,18 @@ function applySplice(items, { index, removed, inserted }, same) {
 		...items.slice(index + removed.length)
 	];
 }
+// src/config.ts
+var extensionConfig = Object.freeze({
+	id: "kubohiroyatable",
+	slug: "turbowarp-table",
+	name: "TurboWarp Table",
+	description: "Query, update and summarize rows and columns in Scratch lists.",
+	author: "Hiroya Kubo",
+	license: "MPL-2.0",
+	unsandboxed: true,
+	docsURI: "https://github.com/kubohiroya/turbowarp-table#readme",
+	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMxNDdFNzYiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHJlY3QgeD0iOSIgeT0iMTAiIHdpZHRoPSIzMCIgaGVpZ2h0PSIyOCIgcng9IjMiLz48cGF0aCBkPSJNOSAxOWgzME05IDI4aDMwTTIwIDE5djE5Ii8+PC9nPjwvc3ZnPgo="
+});
 var block_definitions_default = {
 	extensionName: "Table",
 	blocks: [
@@ -814,14 +871,11 @@ var TableExtension = class {
 		this.errors = /* @__PURE__ */ new WeakMap();
 	}
 	get japanese() {
-		return this.scratch.translate.language?.split("-")[0] === "ja";
+		return isJapanese(this.scratch);
 	}
 	getInfo() {
 		return {
-			id: extensionConfig.id,
-			name: this.japanese ? "表" : this.scratch.translate(block_definitions_default.extensionName),
-			docsURI: extensionConfig.docsURI,
-			blockIconURI: extensionConfig.blockIconURI,
+			...describeExtension(this.scratch, extensionConfig, block_definitions_default, "表"),
 			menus: {
 				lists: block_definitions_default.menus.lists,
 				ops: {
@@ -838,17 +892,7 @@ var TableExtension = class {
 						text: this.japanese ? modeNames[value] : value
 					}))
 				}
-			},
-			blocks: block_definitions_default.blocks.map((block) => ({
-				opcode: block.opcode,
-				blockType: this.scratch.BlockType[block.blockType] ?? "loop",
-				...block.blockType === "LOOP" ? { branchCount: 1 } : {},
-				text: this.japanese ? block.ja : this.scratch.translate(block.text),
-				arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, arg]) => [name, {
-					...arg,
-					type: this.scratch.ArgumentType[arg.type]
-				}]))
-			}))
+			}
 		};
 	}
 	getLists() {
@@ -1051,7 +1095,7 @@ function rowOperations(snapshot, call) {
 			const problem = jsonError(result.value);
 			return problem ? failure(problem, row) : success(copy(result.value));
 		} catch {
-			return failure("CALL_FAILED", row);
+			return failure("EXECUTION_FAILED", row);
 		}
 	}
 	function capture(fn) {
@@ -1302,50 +1346,24 @@ function createTableHost(model, source) {
 	}
 	return { openTable };
 }
-// src/function-call.ts
-var key = Symbol.for("@kubohiroya/turbowarp-named-functions/function-calls/v1");
-/** Prefer a signal-aware provider. On 0.29.1 stop just the thread owned by this call if the VM supports it. */
-async function invoke(runtime, fn, args, targetId, signal) {
-	const port = Reflect.get(runtime, key);
-	if (signal.aborted) return failure("CANCELLED");
-	if (!port) return failure("UNAVAILABLE");
-	let thread;
-	let abort;
-	const cancelled = new Promise((resolve) => {
-		abort = () => {
-			resolve(failure("CANCELLED"));
-			if (thread) runtime._stopThread?.(thread);
-		};
-		signal.addEventListener("abort", abort, { once: true });
-	});
-	try {
-		const run = async () => {
-			if (port.callResult) return port.callResult(fn, args, targetId, { signal });
-			if (!port.call || !port.resolve) return failure("UNAVAILABLE");
-			const name = typeof fn === "string" ? fn : JSON.stringify(fn);
-			if (!name || !port.resolve(name, targetId)) return failure("NOT_FOUND");
-			if (signal.aborted) return failure("CANCELLED");
-			return success(await port.call(name, args, targetId, { onThread(started) {
-				thread = started;
-				if (signal.aborted) runtime._stopThread?.(started);
-			} }));
-		};
-		const result = await Promise.race([run(), cancelled]);
-		return signal.aborted || Reflect.get(runtime, key) !== port ? failure("CANCELLED") : result;
-	} catch {
-		return failure(signal.aborted ? "CANCELLED" : "CALL_FAILED");
-	} finally {
-		signal.removeEventListener("abort", abort);
-	}
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
+var FUNCTION_CALLS_PORT = Symbol.for("@kubohiroya/turbowarp-named-functions/function-calls/v1");
+/** Undefined when Named Functions is missing or too old to report failure and cancellation. */
+function functionsOf(runtime) {
+	const port = runtime && Reflect.get(runtime, FUNCTION_CALLS_PORT);
+	return typeof port?.callResult === "function" ? port : void 0;
+}
+/** Calls a function as a script of the target would. Never rejects. */
+function callFunction(runtime, callee, args, targetId, options) {
+	return functionsOf(runtime)?.callResult(callee, args, targetId, options) ?? Promise.resolve(failure$1("UNAVAILABLE"));
+}
+/** The sprite or stage whose blocks a target runs. Undefined for a clone whose original is gone. */
+function originalOf(target) {
+	if (target.isOriginal !== false) return target;
+	const first = target.sprite?.clones?.[0];
+	return first?.isOriginal === false ? void 0 : first;
 }
 // src/scratch-lists.ts
-var original = (target) => target.isOriginal === false ? target.sprite?.clones[0] : target;
-var boundaries = [
-	"PROJECT_STOP_ALL",
-	"PROJECT_START",
-	"PROJECT_LOADED",
-	"RUNTIME_DISPOSED"
-];
 /** Resolve saved owner IDs against the caller, never against the currently edited target. */
 function createScratchLists(model, runtime, values) {
 	let generation = new AbortController();
@@ -1354,7 +1372,7 @@ function createScratchLists(model, runtime, values) {
 		generation.abort();
 		if (!disposed) generation = new AbortController();
 	}
-	for (const event of boundaries) runtime.on?.(event, reset);
+	const stop = listen(runtime, projectBoundaries(reset));
 	function savedOwner({ scope, listId }) {
 		let owner;
 		for (const target of runtime.targets) {
@@ -1371,12 +1389,12 @@ function createScratchLists(model, runtime, values) {
 			if (disposed) return;
 			disposed = true;
 			reset();
-			for (const event of boundaries) (runtime.off ?? runtime.removeListener)?.call(runtime, event, reset);
+			stop();
 		},
 		choices() {
 			if (disposed) return [];
 			const editing = runtime.getEditingTarget?.();
-			const owner = editing && original(editing);
+			const owner = editing && originalOf(editing);
 			return runtime.targets.filter((t) => t.isStage || t === owner).flatMap((t) => Object.entries(t.variables).filter(([, v]) => v.type === "list").map(([listId, v]) => ({
 				text: v.name,
 				ref: {
@@ -1406,12 +1424,12 @@ function createScratchLists(model, runtime, values) {
 			const caller = runtime.targets.find((t) => t.id === callerId);
 			const owner = runtime.targets.find((t) => t.id === ref.ownerId);
 			if (disposed || !caller) return failure("NO_TARGET");
-			if (!owner || !owner.isStage && original(caller) !== owner) return failure("NO_LIST");
+			if (!owner || !owner.isStage && originalOf(caller) !== owner) return failure("NO_LIST");
 			const instance = owner.isStage ? owner : caller;
 			const { listId } = ref;
 			const declared = owner.variables[listId];
 			const initial = instance.variables[listId];
-			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (!saved || savedOwner(saved) === owner) && (owner.isStage || original(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
+			const live = () => !signal.aborted && runtime.targets.includes(caller) && runtime.targets.includes(owner) && (!saved || savedOwner(saved) === owner) && (owner.isStage || originalOf(caller) === owner) && Object.hasOwn(owner.variables, listId) && owner.variables[listId] === declared && declared?.type === "list" && Object.hasOwn(instance.variables, listId) && instance.variables[listId] === initial && initial?.type === "list";
 			return createTableHost(model, {
 				resolve() {
 					if (!live() || !initial || !Array.isArray(initial.value)) return;
@@ -1425,7 +1443,9 @@ function createScratchLists(model, runtime, values) {
 				},
 				isCurrent: (_, list) => list === initial && live() && Array.isArray(initial.value),
 				async call(fn, args) {
-					const result = await invoke(runtime, fn, args, callerId, signal);
+					if (!live()) return failure("CANCELLED");
+					const result = await callFunction(runtime, fn, args, callerId, { signal });
+					if (!live()) return failure("CANCELLED");
 					if (!result.ok) return result;
 					return jsonError(result.value) ? failure("INVALID_RETURN") : success(result.value);
 				}
@@ -1434,11 +1454,7 @@ function createScratchLists(model, runtime, values) {
 	};
 	return lists;
 }
-Object.freeze({
-	formatVersion: 1,
-	id: extensionConfig.id,
-	unsandboxed: extensionConfig.unsandboxed ? "required" : "not-needed"
-});
+moduleMetadata(extensionConfig);
 /** The host owns the provider and registers the extension explicitly. */
 function createExtension(scratch, api, lists) {
 	return new TableExtension(scratch, api, lists);
@@ -1454,7 +1470,7 @@ function standalone(scratch) {
 	return Object.assign(createExtension(scratch, void 0, lists), { dispose: lists.dispose });
 }
 // src/index.ts
-if (extensionConfig.unsandboxed && !Scratch.extensions.unsandboxed) throw new Error(`${extensionConfig.name} must run unsandboxed.`);
+requireUnsandboxed(Scratch, extensionConfig);
 Scratch.extensions.register(standalone(Scratch));
 
 })(Scratch);
