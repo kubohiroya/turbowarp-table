@@ -16,7 +16,7 @@ export function rowOperations<F>(
       const problem = jsonError(result.value);
       return problem ? failure(problem, row) : success(copy(result.value));
     } catch {
-      return failure('CALL_FAILED', row);
+      return failure('EXECUTION_FAILED', row);
     }
   }
 

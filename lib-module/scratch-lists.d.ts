@@ -16,7 +16,6 @@ type Target = {
 };
 export type ListRuntime = {
     targets: readonly Target[];
-    _stopThread?(thread: object): void;
     getEditingTarget?(): Target | undefined;
     on?(event: string, listener: () => void): void;
     off?(event: string, listener: () => void): void;

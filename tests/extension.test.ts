@@ -143,7 +143,7 @@ describe('VM list adapter', () => {
     const second = clone('second', 30);
     const runtime = {targets: [original, first, second],
       [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {
-        callResult: vi.fn(async () => ({ok: true, value: 1}))
+        tryCall: vi.fn(async () => ({ok: true, value: 1}))
       }};
     const lists = createScratchLists(model, runtime);
     const ref = {ownerId: 'cat', listId: 'x'};
@@ -177,7 +177,7 @@ describe('VM list adapter', () => {
     const clone = {id: 'clone', isOriginal: false, sprite: {clones: [original]}, variables: {
       x: {name: 'goods', type: 'list', value: [{p: 5}, {p: 8}]}
     }};
-    const port = {callResult: vi.fn(async (_fn: unknown, args: {p: number}[]) => ({ok: true, value: args[0]!.p}))};
+    const port = {tryCall: vi.fn(async (_fn: unknown, args: {p: number}[]) => ({ok: true, value: args[0]!.p}))};
     const runtime = {targets: [original, clone], getEditingTarget: () => original,
       [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: port};
     const values = {getListStorage: vi.fn(() => 'native' as const), getListDeclaration: vi.fn(() => undefined)};
@@ -186,7 +186,7 @@ describe('VM list adapter', () => {
     const args = {LIST: ext.getLists()[0]!.value, FN: {$function: 'price'}};
     const util = {thread: {}, target: clone};
     expect(await ext.mapRows(args, util)).toEqual([5, 8]);
-    expect(port.callResult).toHaveBeenCalledWith(args.FN, [{p: 5}], 'clone', expect.any(Object));
+    expect(port.tryCall).toHaveBeenCalledWith(args.FN, [{p: 5}], 'clone', expect.any(Object));
     expect(values.getListStorage).toHaveBeenCalledWith('sprite', 'x');
     expect(lists.open({ownerId: 'clone', listId: 'x'}, 'sprite').ok).toBe(false);
     const delayed = ext.mapRows(args, util);
@@ -221,21 +221,16 @@ describe('VM list adapter', () => {
   });
 });
 
-it('uses public resolve/call, maps failures and retires only the pending invocation on reset', async () => {
+it('passes on what the function calls port reports and cancels only the pending call on reset', async () => {
   const target = {id: 'cat', variables: {x: {type: 'list', name: 'x', value: [{price: 4}]}}};
   const key = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
-  const thread = {};
-  let finish!: (value: number) => void;
-  const call = vi.fn(async (name: string, args: {price: number}[], _: string, options: {onThread(t: object): void}) => {
-    if (name === 'fail') throw Error('invalid');
-    if (name === 'wait') {
-      options.onThread(thread);
-      return new Promise<number>(resolve => { finish = resolve; });
-    }
-    return args[0]!.price;
+  const tryCall = vi.fn((fn: unknown, args: {price: number}[], _: string, {signal}: {signal: AbortSignal}) => {
+    if (fn === 'hidden') return Promise.resolve({ok: false, code: 'OUT_OF_SCOPE', message: 'hidden'});
+    if (fn !== 'wait') return Promise.resolve({ok: true, value: args[0]!.price});
+    return new Promise(resolve => signal.addEventListener('abort', () =>
+      resolve({ok: false, code: 'CANCELLED', message: 'stopped'})));
   });
-  const port = {resolve: (name: string) => name === 'missing' ? undefined : {}, call};
-  const runtime = {targets: [target], _stopThread: vi.fn(), [key]: port};
+  const runtime: {targets: typeof target[]; [key]?: object} = {targets: [target]};
   const lists = createScratchLists(model, runtime);
   function open() {
     const result = lists.open({ownerId: target.id, listId: 'x'}, target.id);
@@ -243,22 +238,18 @@ it('uses public resolve/call, maps failures and retires only the pending invocat
     return result.value;
   }
   const rows = open();
-  expect(await rows.mapRows('missing')).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
-  expect(call).not.toHaveBeenCalled();
-  expect(await rows.mapRows('fail')).toEqual({ok: false, code: 'CALL_FAILED', row: 1});
+  expect(await rows.mapRows('price')).toEqual({ok: false, code: 'UNAVAILABLE', row: 1});
+  // A version of Named Functions before 0.30.0.
+  runtime[key] = {resolve: () => ({}), call: async () => 1};
+  expect(await rows.mapRows('price')).toEqual({ok: false, code: 'UNAVAILABLE', row: 1});
+  runtime[key] = {tryCall};
+  expect(await rows.mapRows('hidden')).toEqual({ok: false, code: 'OUT_OF_SCOPE', row: 1});
   expect(await rows.mapRows({$function: 'price'})).toEqual({ok: true, value: [4]});
-  expect(call).toHaveBeenLastCalledWith('{"$function":"price"}', [{price: 4}], 'cat', expect.anything());
+  expect(tryCall).toHaveBeenLastCalledWith({$function: 'price'}, [{price: 4}], 'cat', {signal: expect.any(AbortSignal)});
   const pending = rows.mapRows('wait');
   lists.reset();
   expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
-  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
-  finish(90);
-  const next = open();
-  expect(await next.mapRows('price')).toEqual({ok: true, value: [4]});
-  const stale = next.mapRows('wait');
-  runtime[key] = {...port};
-  finish(91);
-  expect(await stale).toMatchObject({ok: false, code: 'CANCELLED'});
+  expect(await open().mapRows('price')).toEqual({ok: true, value: [4]});
   lists.dispose();
 });
 
@@ -339,7 +330,7 @@ it('uses released Named Functions to resolve saved IDs, legacy names, scopes and
   expect(await pending).toEqual({ok: true, value: [{price: 120}]});
   const legacy = {$function: 'expensive', sprite: 'Cat', with: {args: {minimum: 110}}};
   expect(await table.findRow(JSON.stringify(legacy))).toEqual({ok: true, value: 2});
-  expect(await table.findRow({...legacy, sprite: 'Dog'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
+  expect(await table.findRow({...legacy, sprite: 'Dog'})).toEqual({ok: false, code: 'OUT_OF_SCOPE', row: 1});
   // A replacement with the same name has a different persistent definition ID.
   cat.blocks = sprite('Cat', 'c'.repeat(32)).blocks;
   expect(await table.findRow({$function: catId + ':expensive'})).toEqual({ok: false, code: 'NOT_FOUND', row: 1});
