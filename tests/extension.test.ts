@@ -398,17 +398,16 @@ it('rechecks saved sprite IDs during comparison when another original is importe
 it('cancels a suspended second comparison on stop and ignores the late result', async () => {
   const data = [{p: 4}, {p: 1}, {p: 3}, {p: 2}];
   const cat = {id: 'cat', variables: {x: {type: 'list', name: 'items', value: data}}};
-  const thread = {};
-  let resume!: (value: number) => void;
   let ready!: () => void;
   const waiting = new Promise<void>(resolve => { ready = resolve; });
-  const call = vi.fn().mockResolvedValueOnce(1).mockImplementationOnce((_fn, _args, _id, {onThread}) => {
-    onThread(thread);
-    ready();
-    return new Promise<number>(resolve => { resume = resolve; });
-  });
-  const runtime = Object.assign(new EventEmitter(), {targets: [cat], _stopThread: vi.fn(),
-    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {resolve: () => ({}), call}});
+  // The second call finishes just as it is cancelled. Its result must not be used.
+  const callResult = vi.fn().mockResolvedValueOnce({ok: true, value: 1})
+    .mockImplementationOnce((_fn, _args, _id, {signal}: {signal: AbortSignal}) => {
+      ready();
+      return new Promise(resolve => signal.addEventListener('abort', () => resolve({ok: true, value: 1})));
+    });
+  const runtime = Object.assign(new EventEmitter(), {targets: [cat],
+    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {callResult}});
   const lists = createScratchLists(model, runtime);
   const ext = createExtension(host('ja'), undefined, lists);
   const util = {thread: {}, target: cat};
@@ -418,10 +417,7 @@ it('cancels a suspended second comparison on stop and ignores the late result', 
   expect(await pending).toBe('');
   expect(ext.lastError({}, util)).toBe('CANCELLED');
   expect(ext.errorRow({}, util)).toBe(3);
-  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
-  resume(1);
-  await Promise.resolve();
-  expect(call).toHaveBeenCalledTimes(2);
+  expect(callResult).toHaveBeenCalledTimes(2);
   expect(cat.variables.x.value.map(row => row.p)).toEqual([4, 1, 3, 2]);
   lists.dispose();
 });
