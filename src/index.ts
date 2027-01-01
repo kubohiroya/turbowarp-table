@@ -1,8 +1,6 @@
-import {extensionConfig} from './config.js';
+import {requireUnsandboxed} from '@kubohiroya/turbowarp-runtime-adapter/extension';
 import {standalone} from './standalone.js';
+import {extensionConfig} from './config.js';
 
-if (extensionConfig.unsandboxed && !Scratch.extensions.unsandboxed) {
-  throw new Error(`${extensionConfig.name} must run unsandboxed.`);
-}
-
+requireUnsandboxed(Scratch, extensionConfig);
 Scratch.extensions.register(standalone(Scratch));
