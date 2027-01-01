@@ -100,8 +100,16 @@ export function createTableHost(model, source) {
                 return success(matches);
             });
         }
+        const call = source.call?.bind(source);
+        const live = () => source.isCurrent?.(ref, initial) ?? source.resolve(ref)?.list === initial;
         const table = {
-            ...rowOperations(() => read(state => success(state.rows.map(copy))), source.call?.bind(source)),
+            ...rowOperations(() => read(state => success(state.rows.map(copy))), call && (async (fn, args) => {
+                // Keep row snapshots across edits, but never across replacement of the list itself.
+                if (!live())
+                    return failure('CANCELLED');
+                const result = await call(fn, args);
+                return live() ? result : failure('CANCELLED');
+            })),
             columns: () => read(state => {
                 const columns = model.columnKeys(state.rows.map(value => ({ ok: true, value })), state.shape, state.binding.schema ?? undefined);
                 return success(columns.map(key => typeof key === 'number' ? key + 1 : key));

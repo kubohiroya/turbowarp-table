@@ -377,3 +377,60 @@ it('connects the standalone bundle only to the current VM and releases its liste
   expect(runtime.eventNames()).toEqual([]);
   expect(table.sum(args, util)).toBe('');
 });
+
+it('rechecks saved sprite IDs during comparison when another original is imported', async () => {
+  const make = (id: string, key: string, price: number) => ({id, variables: {
+    [key]: {type: 'list', name: 'items', value: [{price}, {price: 1}, {price: 2}]}
+  }});
+  const cat = make('cat', 'x', 3);
+  const copy = make('copy', 'y', 4);
+  const clone = {...make('clone', 'x', 5), isOriginal: false, sprite: {clones: [cat]}};
+  const targets = [cat, clone, copy];
+  const callResult = vi.fn(async () => ({ok: true, value: 1}));
+  const runtime = {targets, [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {callResult}};
+  const lists = createScratchLists(model, runtime);
+  const ref = {scope: 'sprite' as const, listId: 'x'};
+  const current = lists.openSaved!(ref, clone.id);
+  if (!current.ok) throw Error(current.code);
+  expect(current.value.sum('price')).toEqual({ok: true, value: 8});
+  expect(lists.openSaved!(ref, copy.id)).toMatchObject({code: 'NO_LIST'});
+  const pending = current.value.sortRows('compare');
+  targets.push(make('import', 'x', 7));
+  expect(await pending).toEqual({ok: false, code: 'CANCELLED', row: 1});
+  expect(callResult).toHaveBeenCalledTimes(1);
+  expect(current.value.setCell(1, 'price', 0)).toEqual({ok: false, code: 'NO_LIST'});
+  expect(lists.openSaved!(ref, clone.id)).toMatchObject({code: 'NO_LIST'});
+  expect(targets.map(t => Object.values(t.variables)[0]!.value[0]!.price)).toEqual([3, 5, 4, 7]);
+  lists.dispose();
+});
+
+it('cancels a suspended second comparison on stop and ignores the late result', async () => {
+  const data = [{p: 4}, {p: 1}, {p: 3}, {p: 2}];
+  const cat = {id: 'cat', variables: {x: {type: 'list', name: 'items', value: data}}};
+  const thread = {};
+  let resume!: (value: number) => void;
+  let ready!: () => void;
+  const waiting = new Promise<void>(resolve => { ready = resolve; });
+  const call = vi.fn().mockResolvedValueOnce(1).mockImplementationOnce((_fn, _args, _id, {onThread}) => {
+    onThread(thread);
+    ready();
+    return new Promise<number>(resolve => { resume = resolve; });
+  });
+  const runtime = Object.assign(new EventEmitter(), {targets: [cat], _stopThread: vi.fn(),
+    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: {resolve: () => ({}), call}});
+  const lists = createScratchLists(model, runtime);
+  const ext = createExtension(host('ja'), undefined, lists);
+  const util = {thread: {}, target: cat};
+  const pending = ext.sortRows({LIST: JSON.stringify({listId: 'x', scope: 'sprite'}), FN: 'compare'}, util);
+  await waiting;
+  runtime.emit('PROJECT_STOP_ALL');
+  expect(await pending).toBe('');
+  expect(ext.lastError({}, util)).toBe('CANCELLED');
+  expect(ext.errorRow({}, util)).toBe(3);
+  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
+  resume(1);
+  await Promise.resolve();
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(cat.variables.x.value.map(row => row.p)).toEqual([4, 1, 3, 2]);
+  lists.dispose();
+});
