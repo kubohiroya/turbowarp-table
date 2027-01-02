@@ -319,7 +319,7 @@ it('uses released Named Functions to resolve saved IDs, legacy names, scopes and
   });
   const scratch = host('en');
   const functions = namedFunctions({...scratch, extensions: {unsandboxed: true, register: vi.fn()},
-    BlockType: {...scratch.BlockType, LOOP: 'loop', XML: 'xml'},
+    BlockType: {...scratch.BlockType, LOOP: 'loop', CONDITIONAL: 'conditional', XML: 'xml'},
     ArgumentType: {...scratch.ArgumentType, IMAGE: 'image'}, vm: {runtime}});
   const lists = createScratchLists(model, runtime);
   const opened = lists.open({ownerId: cat.id, listId: 'goods'}, cat.id);
